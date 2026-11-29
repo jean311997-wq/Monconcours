@@ -6311,11 +6311,26 @@ function carteEpreuve(){
   }
   return `<div class="carte nationale">
     <div class="cn-tete"><span>${ico('groupe',14)} Composition nationale <small class="sim">(simulation)</small></span><span class="cn-samedi">${E(jourCourtNat(ep.debut_le))} · ${heureH(ep.debut_le)}</span></div>
-    <h2 class="col-titre">${E(ep.concours || ep.titre.replace(/^Composition nationale( \(simulation\))? · /, ''))}</h2>
+    <div class="cn-ligne"><h2 class="col-titre">${E(ep.concours || ep.titre.replace(/^Composition nationale( \(simulation\))? · /, ''))}</h2>${cachetNiveau(ep.niveau)}</div>
     ${corps}
     ${ep.recompense ? `<p class="sous" style="margin-top:6px">Récompense : <b>${E(ep.recompense)}</b></p>` : ''}
     ${bouton}
   </div>`;
+}
+
+/* Cachet du niveau de la composition nationale : mardi bac, samedi licence, dimanche BEPC */
+function cachetNiveau(niv){
+  const t = { terminale:['BAC','bac'], licence:['LICENCE','lic'], troisieme:['BEPC','bepc'] }[niv];
+  if(!t) return '';
+  const [mot, cl] = t, long = mot.length > 4;
+  return `<div class="cachet-niv cn-${cl}" role="img" aria-label="Épreuve de niveau ${mot}"><svg viewBox="0 0 120 120" aria-hidden="true">
+    <defs><path id="cn-arc-${cl}" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0"/></defs>
+    <circle class="cn-f1" cx="60" cy="60" r="57"/><circle cx="60" cy="60" r="52.5" fill="none" stroke="#E3A82B" stroke-width="1.4"/>
+    <circle class="cn-f2" cx="60" cy="60" r="35"/>
+    <text class="cn-arc"><textPath href="#cn-arc-${cl}" textLength="284" lengthAdjust="spacing">NIVEAU DE L'ÉPREUVE ★ </textPath></text>
+    <text x="60" y="${long ? 66 : 69}" text-anchor="middle" class="cn-mot" style="font-size:${long ? 17 : 27}px">${mot}</text>
+    <text x="60" y="${long ? 79 : 83}" text-anchor="middle" class="cn-sous">100 % ${mot}</text>
+  </svg></div>`;
 }
 
 /* À l'ouverture : « Voulez-vous participer ? » une fois par composition */

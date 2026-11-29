@@ -2821,3 +2821,16 @@ body:not([data-theme="clair"]) .cg-mats .cg-m{border-bottom-color:var(--trait)}
 .som-l{text-decoration:none!important;color:var(--craie)!important;font-size:14.5px}
 .som-l span{text-decoration:none!important;border:0!important}
 .som-l:not(.lu) span{color:var(--craie)}
+
+/* Cachet du niveau (composition nationale) */
+.cn-ligne{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cn-ligne .col-titre{flex:1;min-width:0}
+.cachet-niv{flex:none;width:88px;height:88px;transform:rotate(-6deg);filter:drop-shadow(0 5px 8px rgba(10,40,28,.28));margin:-4px 2px -4px 0}
+.cachet-niv svg{width:100%;height:100%;display:block}
+.cachet-niv .cn-arc{font-family:var(--m);font-size:9px;font-weight:600;fill:#F3E3B5}
+.cachet-niv .cn-mot{font-family:var(--d);font-weight:800;fill:#fff;letter-spacing:-.02em}
+.cachet-niv .cn-sous{font-family:var(--m);font-size:7px;fill:#E3A82B;letter-spacing:.06em}
+.cn-bac .cn-f1{fill:#0F4A35}.cn-bac .cn-f2{fill:#13805A}
+.cn-lic .cn-f1{fill:#5A3B12}.cn-lic .cn-f2{fill:#8A5A1A}
+.cn-bepc .cn-f1{fill:#7A2A22}.cn-bepc .cn-f2{fill:#A53A2E}
+@media (max-width:360px){.cachet-niv{width:74px;height:74px}}
