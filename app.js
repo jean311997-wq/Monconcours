@@ -8675,7 +8675,17 @@ async function lienCorrection(id, pdf){
 }
 function ouvrirLienDirect(){
   window.__origine = origineVisite();
-  const p = new URLSearchParams(location.search);
+  let p = new URLSearchParams(location.search);
+  /* La première visite recharge la page une fois (service worker) : le lien
+     ?actualite, déjà retiré de l'adresse, est repris pendant 30 secondes. */
+  try{
+    if(p.has('actualite')) sessionStorage.setItem('mc-lien', JSON.stringify({ q:location.search, t:Date.now() }));
+    else if(!p.toString()){
+      const l = JSON.parse(sessionStorage.getItem('mc-lien') || 'null');
+      sessionStorage.removeItem('mc-lien');
+      if(l && Date.now() - l.t < 30000) p = new URLSearchParams(l.q);
+    }
+  }catch(e){}
   const depuis = p.get('depuis');
   if(depuis) pister('ARRIVED_FROM', { depuis: depuis.slice(0, 20) });
   let cible = null;
@@ -8696,6 +8706,7 @@ function ouvrirLienDirect(){
   else if(p.has('communaute')){ cible = 'communaute'; if(/^[0-9a-f-]{36}$/i.test(p.get('communaute') || '')) S.commFocus = p.get('communaute'); }
   else if(p.has('installer')){ S.modalDejaVu = true; setTimeout(fenetreInstaller, 1200); }
   else if(p.has('swipe')){ S.modalDejaVu = true; pister('SWIPE_LIEN_OUVERT', { connecte: !!(S.util && S.util.connecte) }); setTimeout(() => { if(S.util.connecte) lancerSwipe(); else lancerSwipeInvite(); }, 250); }
+  else if(p.has('actualite')){ cible = 'actualite'; if(p.get('actualite') === 'international') S.actuOnglet = 'international'; pister('ACTU_LIEN_OUVERT', { connecte: !!(S.util && S.util.connecte) }); }
   else if(p.has('compte')) cible = 'compte';
   else if(p.has('abonnement')) cible = 'abonnement';
   else if(p.has('parcours')) cible = 'parcours';
