@@ -2811,6 +2811,7 @@ function ecranAujourdhui(){
   vue().innerHTML = `
   <div class="pad">
     ${salutAccueil()}
+    ${blocFinPromo()}
     ${blocEnLigne()}
     ${candidatNeuf() ? blocAvisAccueil() : ''}
     ${nationaleEnHaut() ? `<section class="nat-jour${resultatsEnVedette() && blocDerniereNationale(true) ? ' res-vedette' : ''}" aria-label="Composition nationale du jour">${resultatsEnVedette() ? blocDerniereNationale(true) + (S.epreuve && S.epreuve.etat === 'terminee' ? '' : carteEpreuve()) : carteEpreuve() + blocDerniereNationale()}</section>` : ''}
@@ -11574,3 +11575,71 @@ document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-top-mode]'); if(!b) return;
   S.topMode = b.dataset.topMode; if(S.ecran === 'top') rendre();
 });
+
+
+/* Fin de l'offre de lancement (−50 %) : ce soir minuit, heure du Burkina.
+   Un compteur en haut de l'accueil, et une fenêtre une seule fois par téléphone. */
+const FIN_PROMO = Date.UTC(2026, 11, 1, 0, 0, 0);
+const finPromoActive = () => Date.now() < FIN_PROMO && !(estAbonnePaye() && S.abo.formule === 'annuelle');
+function resteFinPromo(){
+  const ms = Math.max(0, FIN_PROMO - Date.now());
+  const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000), sec = Math.floor(ms % 60000 / 1000);
+  return String(h).padStart(2, '0') + ' h ' + String(m).padStart(2, '0') + ' min ' + String(sec).padStart(2, '0') + ' s';
+}
+function blocFinPromo(){
+  if(!finPromoActive()) return '';
+  return `<button class="fp-bande" data-fin-promo="bande" aria-label="Offre −50 % : dernier jour, voir les prix">
+    <span class="fp-pastille">−50 %</span>
+    <span class="fp-txt"><b>Dernier jour de l'offre</b><span>L'Année à 4 000 F au lieu de 8 000 F</span></span>
+    <span class="fp-cpt"><small>Fin dans</small><b class="num" data-fp-reste>${resteFinPromo()}</b></span>
+  </button>`;
+}
+function allerPaiementPromo(source){
+  pister('FIN_PROMO_CLIC', { source });
+  document.querySelectorAll('.fp-voile').forEach(x => x.remove());
+  if(!S.util.connecte){ S.modal = 'inscription'; S.erreur = ''; return surcouche(); }
+  S.choixFormule = 'annuelle'; S.paieEtape = 0; S.erreur = '';
+  aller('paiement');
+}
+function fenetreFinPromo(){
+  if(!finPromoActive() || lireReglages().finPromoVue || enComposition() || document.querySelector('.fenetre-evt,.fp-voile')) return;
+  ecrireReglage('finPromoVue', Date.now());
+  pister('FIN_PROMO_VUE');
+  const v = document.createElement('div');
+  v.className = 'fp-voile';
+  v.innerHTML = `<div class="fp-carte" role="dialog" aria-modal="true" aria-labelledby="fp-titre">
+    <div class="fp-tampon" aria-hidden="true"><b>−50 %</b><span>JUSQU'À MINUIT</span></div>
+    <div class="fp-jour">DERNIER JOUR</div>
+    <h2 id="fp-titre">L'offre de lancement s'arrête ce soir</h2>
+    <div class="fp-reste"><i>Il reste</i><b class="num" data-fp-reste>${resteFinPromo()}</b></div>
+    <div class="fp-prix">
+      <div><span>L'Année<small>toute ta préparation</small></span><span><s>8 000 F</s><b>4 000 F</b></span></div>
+      <div><span>Le Mois<small>30 jours</small></span><span><s>2 000 F</s><b>1 000 F</b></span></div>
+    </div>
+    <p class="fp-demain">Demain 1er décembre, les prix passent à <b>2 000 F</b> le mois et <b>8 000 F</b> l'année.</p>
+    <button class="fp-cta" data-fin-promo="fenetre">Prendre l'Année à 4 000 F</button>
+    <button class="fp-tard" data-fp-fermer>Plus tard</button>
+  </div>`;
+  v.addEventListener('click', ev => { if(ev.target === v || ev.target.closest('[data-fp-fermer]')) v.remove(); });
+  v.addEventListener('keydown', ev => { if(ev.key === 'Escape') v.remove(); });
+  document.body.appendChild(v);
+  setTimeout(() => { const b = v.querySelector('.fp-cta'); if(b) b.focus(); }, 50);
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-fin-promo]'); if(!b) return;
+  allerPaiementPromo(b.dataset.finPromo);
+});
+setTimeout(function essaiFinPromo(){
+  if(Date.now() >= FIN_PROMO) return;
+  if(['aujourdhui', 'actualite', 'cours', 'engagement', 'communaute'].includes(S.ecran)) fenetreFinPromo();
+  if(!lireReglages().finPromoVue) setTimeout(essaiFinPromo, 4000);
+}, 3500);
+setInterval(() => {
+  const els = document.querySelectorAll('[data-fp-reste]');
+  if(!els.length) return;
+  if(Date.now() >= FIN_PROMO){
+    document.querySelectorAll('.fp-voile,.fp-bande').forEach(x => x.remove());
+    return;
+  }
+  els.forEach(el => { el.textContent = resteFinPromo(); });
+}, 1000);
