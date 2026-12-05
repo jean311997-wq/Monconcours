@@ -3031,8 +3031,8 @@ async function vueAvis(){
    MODE SWIPE : qui l'ouvre, qui enchaîne, ce qu'ils en disent
    ============================================================ */
 async function vueSwipe(){
-  const jours = A.swJours || 7;
-  const { data: d, error } = await db.rpc('admin_swipe_stats', { p_jours: jours });
+  const jours = A.swPlage ? 0 : (A.swJours || 7);
+  const { data: d, error } = await db.rpc('admin_swipe_stats', A.swPlage ? { p_du: A.swPlage.du, p_au: A.swPlage.au } : { p_jours: jours });
   if(error) return erreur(error, 'Lecture impossible');
   const pc = (a, b) => b ? Math.round(100 * a / b) + ' %' : '—';
   const rep = d.repartition || {}, ong = d.onglets || {};
@@ -3043,8 +3043,14 @@ async function vueSwipe(){
     <h2 class="titre">Mode Swipe</h2>
     <p class="sous">Comment les candidats utilisent le Swipe. Vos comptes et celui de l'investisseur ne sont pas comptés.</p>
     <div class="bloc"><div style="display:flex;gap:8px;flex-wrap:wrap">
-      ${[[1,'Aujourd\'hui'],[7,'7 jours'],[30,'30 jours']].map(([j, t]) => `<button class="mini${jours === j ? ' on' : ''}" data-sw-jours="${j}">${t}</button>`).join('')}
-    </div></div>
+      ${[[1,'Aujourd\'hui'],[7,'7 jours'],[30,'30 jours'],[90,'90 jours']].map(([j, t]) => `<button class="mini${jours === j ? ' on' : ''}" data-sw-jours="${j}">${t}</button>`).join('')}
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+      <label>Du <input type="date" id="sw-du" max="${isoJour(new Date())}" value="${A.swPlage ? A.swPlage.du : ''}"></label>
+      <label>au <input type="date" id="sw-au" max="${isoJour(new Date())}" value="${A.swPlage ? A.swPlage.au : ''}"></label>
+      <button class="mini${A.swPlage ? ' on' : ''}" id="sw-plage">Afficher ces dates</button>
+    </div>
+    ${A.swPlage ? `<p class="sous" style="margin:8px 0 0">Période affichée : du ${E(dateCourte(A.swPlage.du))} au ${E(dateCourte(A.swPlage.au))}</p>` : ''}</div>
     <div class="bloc" style="display:flex;gap:10px;flex-wrap:wrap">
       ${tuile(d.ouvrants, 'Candidats l\'ont ouvert', d.ouvertures + ' ouvertures')}
       ${tuile(d.finisseurs, 'Ont fini au moins une série', pc(d.finisseurs, d.ouvrants) + ' des ouvrants')}
@@ -3074,7 +3080,14 @@ async function vueSwipe(){
       ${(d.avis || []).length ? d.avis.map(a => `<div style="padding:8px 0;border-bottom:1px solid var(--trait,#333)"><b>${E(a.nom || 'Candidat')}</b> <small style="color:var(--craie2)">${E(dateHeure(a.cree_le))}</small><div>${E(a.message)}</div></div>`).join('') : '<div class="vide">Aucun avis pour le moment.</div>'}
       <p class="sous" style="margin-top:10px">Pour répondre, aimer ou mettre en vitrine : section « Avis des candidats », ils portent l'étiquette « Avis mode Swipe ».</p>
     </div></div>`;
-  $$('[data-sw-jours]').forEach(b => b.onclick = () => { A.swJours = +b.dataset.swJours; vueSwipe(); });
+  $$('[data-sw-jours]').forEach(b => b.onclick = () => { A.swJours = +b.dataset.swJours; A.swPlage = null; vueSwipe(); });
+  const swGo = document.getElementById('sw-plage');
+  if(swGo) swGo.onclick = () => {
+    const du = document.getElementById('sw-du').value, au = document.getElementById('sw-au').value || isoJour(new Date());
+    if(!du) return signal('Choisissez au moins le premier jour.', 'mal');
+    const p = du <= au ? [du, au] : [au, du];
+    A.swPlage = { du: p[0], au: p[1] }; vueSwipe();
+  };
 }
 
 async function vueIndicateurs(){
