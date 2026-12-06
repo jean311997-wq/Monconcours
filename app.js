@@ -8682,9 +8682,9 @@ function ouvrirLienDirect(){
   window.__origine = origineVisite();
   let p = new URLSearchParams(location.search);
   /* La première visite recharge la page une fois (service worker) : le lien
-     ?actualite, déjà retiré de l'adresse, est repris pendant 30 secondes. */
+     ?actualite ou ?abonnement, déjà retiré de l'adresse, est repris pendant 30 secondes. */
   try{
-    if(p.has('actualite')) sessionStorage.setItem('mc-lien', JSON.stringify({ q:location.search, t:Date.now() }));
+    if(p.has('actualite') || p.has('abonnement')) sessionStorage.setItem('mc-lien', JSON.stringify({ q:location.search, t:Date.now() }));
     else if(!p.toString()){
       const l = JSON.parse(sessionStorage.getItem('mc-lien') || 'null');
       sessionStorage.removeItem('mc-lien');
@@ -8713,7 +8713,7 @@ function ouvrirLienDirect(){
   else if(p.has('swipe')){ S.modalDejaVu = true; pister('SWIPE_LIEN_OUVERT', { connecte: !!(S.util && S.util.connecte) }); setTimeout(() => { if(S.util.connecte) lancerSwipe(); else lancerSwipeInvite(); }, 250); }
   else if(p.has('actualite')){ cible = 'actualite'; if(p.get('actualite') === 'international') S.actuOnglet = 'international'; pister('ACTU_LIEN_OUVERT', { connecte: !!(S.util && S.util.connecte) }); }
   else if(p.has('compte')) cible = 'compte';
-  else if(p.has('abonnement')) cible = 'abonnement';
+  else if(p.has('abonnement')){ cible = 'abonnement'; pister('ABO_LIEN_OUVERT', { connecte: !!(S.util && S.util.connecte) }); }
   else if(p.has('parcours')) cible = 'parcours';
   /* ?installer reste dans l'adresse : à la toute première visite la page se recharge une fois (service worker) */
   if(p.toString() && !p.has('installer')) try{ history.replaceState({ ecran: cible || S.ecran }, '', location.pathname); }catch(e){}
