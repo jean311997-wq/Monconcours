@@ -897,7 +897,7 @@ function ouvrirPopupPaiementD(){
     <p style="color:var(--sous);margin:0 0 20px;font-size:14px;line-height:1.5">Accède à toutes les révisions, compositions et ton plan personnalisé. Résilie à tout moment.</p>
     <div style="display:grid;gap:10px;margin-bottom:18px">
       <button class="cta" style="margin:0" data-go="abonnement" data-paiement-plus-tard-close="1">
-        Voir les offres<small>${enLancement() ? '1 000 FCFA par mois au lieu de 2 000, jusqu\'au 30 novembre' : 'À partir de 2 000 FCFA par mois'}</small>
+        Voir les offres<small>${prixPromo() ? '1 000 FCFA par mois au lieu de 2 000' + (enLancement() ? ', jusqu\'au 30 novembre' : '') : 'À partir de 2 000 FCFA par mois'}</small>
       </button>
       <button class="lien" style="display:block;text-align:center;padding:12px 0" data-paiement-plus-tard="1">
         Plus tard
@@ -3109,11 +3109,15 @@ const nomFormule = f => ({ semaine:'Abonnement Semaine', mensuelle:'Abonnement M
    (2 000 F le mois, 8 000 F l'année) s'appliquent tout seuls, ici comme dans la base (tarifs). */
 const FIN_LANCEMENT = Date.parse('2026-12-01T00:00:00Z');
 const enLancement = () => Date.now() < FIN_LANCEMENT;
+/* 6 décembre 2026 : retour au prix promo (1 000 F / 4 000 F) à la demande des candidats, sans date de fin.
+   Pour revenir au prix plein, passer PROMO_DEMANDE à false (et remettre les tarifs dans la base). */
+const PROMO_DEMANDE = true;
+const prixPromo = () => enLancement() || PROMO_DEMANDE;
 const resteLancement = () => {
   const ms = FIN_LANCEMENT - Date.now(), j = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24;
   return j >= 2 ? 'plus que ' + j + ' jours' : j === 1 ? 'plus que 1 jour et ' + h + ' h' : h >= 1 ? 'dernier jour, plus que ' + h + ' h' : 'dernières minutes';
 };
-const FORMULES = enLancement() ? {
+const FORMULES = prixPromo() ? {
   mensuelle:{ cle:'mensuelle', n:'Abonnement Mois',    prix:'1 000 FCFA', montant:1000, ancien:'2 000 FCFA', per:'30 jours', jour:'33 F par jour', reco:false },
   annuelle: { cle:'annuelle', n:'Abonnement Année',   prix:'4 000 FCFA', montant:4000, ancien:'8 000 FCFA', per:'12 mois',  jour:'11 F par jour', reco:true }
 } : {
@@ -3208,7 +3212,7 @@ function carteFormule(k, sous){
     <div class="haut"><span class="nom">${E(f.n)}</span>
       <span class="prix">${f.ancien ? `<s class="barre">${E(f.ancien)}</s> ` : ''}${E(f.prix)}</span></div>
     <p class="sous" style="margin:4px 0 0">${sous || sousDef}</p>
-    ${f.ancien ? `<div class="flash-reste">${E(S.promo ? promoFin() : (enLancement() ? 'Offre de lancement jusqu\'au 30 novembre, puis ' + (an ? '8 000' : '2 000') + ' FCFA' : ''))}</div>` : ''}
+    ${f.ancien ? `<div class="flash-reste">${E(S.promo ? promoFin() : (enLancement() ? 'Offre de lancement jusqu\'au 30 novembre, puis ' + (an ? '8 000' : '2 000') + ' FCFA' : PROMO_DEMANDE ? 'Prix promo, revenu à la demande des candidats' : ''))}</div>` : ''}
     <button class="cta${an ? '' : ' creux'}" style="margin-top:12px" data-pass="${k}">${an ? 'Choisir l\'année' : 'Choisir le mois'}</button>
   </div>`;
 }
@@ -3251,7 +3255,7 @@ function choixOffre(point){
         <i class="of-rad" aria-hidden="true"></i><span class="of-n"><b>Mois</b><small>30 jours</small></span>
         <span class="of-p"><b>${E(mo.prix.replace(' FCFA', ' F'))}</b>${mo.ancien ? `<s>${E(mo.ancien.replace(' FCFA', ' F'))}</s>` : ''}</span></button>
     </div>
-    ${enLancement() ? `<div class="of-urgent" role="note"><b>Offre de lancement −50 %</b> · ${E(resteLancement())}<br>Le 1er décembre : Mois 2 000 F, Année 8 000 F.</div>` : ''}
+    ${enLancement() ? `<div class="of-urgent" role="note"><b>Offre de lancement −50 %</b> · ${E(resteLancement())}<br>Le 1er décembre : Mois 2 000 F, Année 8 000 F.</div>` : PROMO_DEMANDE ? `<div class="of-urgent" role="note"><b>Prix promo −50 %</b> · revenu à votre demande<br>Mois 1 000 F au lieu de 2 000 F, Année 4 000 F au lieu de 8 000 F.</div>` : ''}
     <button type="button" class="cta vert of-go" data-offre-go="1">${logoReseau('whatsapp')}<span class="of-go-t">Continuer avec l'Année</span><small>Un conseiller t'aide à payer sur WhatsApp</small></button>
     <p class="of-rass">${rass}</p>
     ${CONTACT.paiementDirect ? `<button type="button" class="lien-mini" data-pass="annuelle" data-offre-direct="1">Payer moi-même</button>` : ''}
