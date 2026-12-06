@@ -573,6 +573,7 @@ function aller(e){
   if(['engagement','testIntro','test'].includes(e) && testDejaFait()) e = 'aujourdhui';
   if(e === 'resultat' && testDejaFait() && S.testNote === null) e = 'aujourdhui';
   if(S.gratuit && !paiementObligatoire() && (e === 'abonnement' || e === 'paiement')) e = 'compte';   // pas de formules pendant la phase gratuite
+  if(e === 'abonnement') S.lienAbo = 0;
   if(['abonnement','paiement'].includes(e) && !S.gratuit) chargerPromo();
   if(e === 'abonnement' && paiementObligatoire() && S.util.connecte) chargerAbonnement();
   if(['revisions','qcm'].includes(e)){ progressionMemo(); chargerQuestions(); }
@@ -1725,6 +1726,8 @@ async function chargerAbonnement(){
   try{
     const { data: g } = await base.rpc('plateforme_gratuite');
     if(typeof g === 'boolean' && g !== S.gratuit){ S.gratuit = g; rendre(); }
+    /* lien ?abonnement ouvert avant de savoir si la plateforme est payante : on y va maintenant */
+    if(g === false && S.lienAbo && Date.now() - S.lienAbo < 60000 && S.ecran !== 'abonnement'){ S.lienAbo = 0; aller('abonnement'); }
     const uid = await utilisateurCourant();
     if(!uid) return;
     const { data: lignes } = await base.from('mon_abonnement').select('*').eq('user_id', uid).order('fin_le', { ascending:false }).limit(1);
@@ -8713,7 +8716,7 @@ function ouvrirLienDirect(){
   else if(p.has('swipe')){ S.modalDejaVu = true; pister('SWIPE_LIEN_OUVERT', { connecte: !!(S.util && S.util.connecte) }); setTimeout(() => { if(S.util.connecte) lancerSwipe(); else lancerSwipeInvite(); }, 250); }
   else if(p.has('actualite')){ cible = 'actualite'; if(p.get('actualite') === 'international') S.actuOnglet = 'international'; pister('ACTU_LIEN_OUVERT', { connecte: !!(S.util && S.util.connecte) }); }
   else if(p.has('compte')) cible = 'compte';
-  else if(p.has('abonnement')){ cible = 'abonnement'; pister('ABO_LIEN_OUVERT', { connecte: !!(S.util && S.util.connecte) }); }
+  else if(p.has('abonnement')){ cible = 'abonnement'; S.lienAbo = Date.now(); pister('ABO_LIEN_OUVERT', { connecte: !!(S.util && S.util.connecte) }); }
   else if(p.has('parcours')) cible = 'parcours';
   /* ?installer reste dans l'adresse : à la toute première visite la page se recharge une fois (service worker) */
   if(p.toString() && !p.has('installer')) try{ history.replaceState({ ecran: cible || S.ecran }, '', location.pathname); }catch(e){}
