@@ -3240,16 +3240,75 @@ const tendance = (n, avant) => {
 };
 
 let minuteurTableau = null;
+// Suivi « Optimisation lancée depuis le 7 décembre » : chiffres du site + saisie manuelle de la pub
+const DEBUT_OPTIM = '2026-12-07';
+async function chargerOptimisation(){
+  const z = document.getElementById('bloc-optim'); if(!z) return;
+  z.innerHTML = '<div class="bloc"><div class="libelle">Optimisation lancée depuis le 7 décembre</div><div class="carte">Chargement…</div></div>';
+  const { data: o, error } = await db.rpc('admin_suivi_optimisation', { p_du: DEBUT_OPTIM });
+  if(!document.getElementById('bloc-optim')) return;
+  if(error || !o){ z.innerHTML = '<div class="bloc"><div class="libelle">Optimisation lancée depuis le 7 décembre</div><div class="carte">Lecture impossible : ' + E(error ? error.message : '') + '</div></div>'; return; }
+  const F = n => nombre(Math.round(Number(n) || 0)) + ' F';
+  const pub = Number(o.pub_depenses) || 0, autres = Number(o.autres_depenses) || 0, ca = Number(o.chiffre_affaires) || 0;
+  const cac = pub && o.payeurs ? F(pub / o.payeurs) : '—';
+  const roas = pub ? (ca / pub).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' ×' : '—';
+  const benef = ca - pub - autres;
+  const manuel = '<span class="vert-txt">saisi à la main</span>';
+  const c = (v, l, d) => `<div class="compteur"><div class="v num">${v}</div><div class="l">${l}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
+  const peutSaisir = !!(A.admin || A.investisseur);
+  z.innerHTML = `
+    <div class="bloc">
+      <div class="libelle">Optimisation lancée depuis le 7 décembre<span>du 7 décembre à aujourd'hui · pubs relancées le 7 décembre</span></div>
+      <div class="compteurs six">
+        ${c(nombre(o.nouveaux), 'Nouveaux inscrits')}
+        ${c(nombre(o.total_utilisateurs), 'Utilisateurs au total')}
+        ${c(nombre(o.actifs), 'Utilisateurs actifs', 'venus au moins une fois depuis le 7')}
+        ${c(nombre(o.pub_portee), 'Personnes touchées par la pub', manuel)}
+        ${c(nombre(o.visiteurs), 'Visiteurs du site', 'inscrits et non inscrits')}
+        ${c(nombre(o.abo_mensuels), 'Abonnements mensuels vendus')}
+        ${c(nombre(o.abo_annuels), 'Abonnements annuels vendus')}
+        ${c(F(ca), 'Chiffre d\'affaires')}
+        ${c(cac, 'Coût d\'acquisition d\'un payant', 'dépenses pub ÷ ' + nombre(o.payeurs) + ' payant' + (o.payeurs > 1 ? 's' : ''))}
+        ${c(nombre(o.participants_concours), 'Participants au concours', 'inscrits à une épreuve')}
+        ${c(nombre(o.paiements), 'Paiements effectués')}
+        ${c(F(pub), 'Dépenses publicitaires', manuel)}
+        ${c(`<span style="${benef < 0 ? 'color:var(--rouge-texte)' : ''}">${F(benef)}</span>`, 'Bénéfice net', 'chiffre d\'affaires − pub' + (autres ? ' − autres dépenses (' + F(autres) + ')' : ''))}
+        ${c(roas, 'Retour sur pub (ROAS)', 'chiffre d\'affaires ÷ dépenses pub')}
+        ${c(nombre(o.renouvellements), 'Renouvellements', 'clients qui avaient déjà payé')}
+      </div>
+      ${peutSaisir ? `<div class="carte" style="margin-top:10px">
+        <b>Saisie manuelle</b> <span class="sous" style="font-size:12.5px">· totaux depuis le 7 décembre, à mettre à jour depuis le Gestionnaire de publicités${o.maj_manuel ? ' · dernière mise à jour le ' + E(dateHeure(o.maj_manuel)) : ''}</span>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;align-items:flex-end">
+          <label>Personnes touchées par la pub<br><input type="number" min="0" step="1" id="optim-pub_portee" value="${Number(o.pub_portee) || ''}"></label>
+          <label>Dépenses pub (F)<br><input type="number" min="0" step="1" id="optim-pub_depenses" value="${pub || ''}"></label>
+          <label>Autres dépenses (F)<br><input type="number" min="0" step="1" id="optim-autres_depenses" value="${autres || ''}"></label>
+          <button class="mini" id="optim-enreg">Enregistrer</button> <span id="optim-etat" class="sous" style="font-size:12.5px"></span>
+        </div></div>` : ''}
+    </div>`;
+  const b = document.getElementById('optim-enreg');
+  if(b) b.onclick = async () => {
+    b.disabled = true; const etat = document.getElementById('optim-etat'); etat.textContent = 'Enregistrement…';
+    for(const k of ['pub_portee', 'pub_depenses', 'autres_depenses']){
+      const v = Number(document.getElementById('optim-' + k).value || 0);
+      const { error: e } = await db.rpc('admin_suivi_maj', { p_cle: k, p_valeur: v });
+      if(e){ etat.textContent = 'Échec : ' + e.message; b.disabled = false; return; }
+    }
+    chargerOptimisation();
+  };
+}
+
 async function vueTableau(){
   clearTimeout(minuteurTableau);
   const j = A.plage ? periode : ([7, 30, 90].includes(periode) ? periode : 30);
   $('#vue').innerHTML = `
     <h2 class="titre">Tableau de bord</h2>
     <p class="sous">La croissance, qui est là en ce moment, et ce que les candidats font vraiment. Mis à jour toutes les minutes.</p>
+    <div id="bloc-optim"></div>
     ${choixPeriode([[7,'7 jours'],[30,'30 jours'],[90,'90 jours']])}
     <div id="bandeau-prio"></div>
     <div id="zone-tableau">Chargement…</div>`;
   brancherPeriode(vueTableau);
+  chargerOptimisation();
   lirePriorites().then(r => {
     const b = document.getElementById('bandeau-prio'); if(!b || r.erreur || !r.urgents) return;
     b.innerHTML = '<div class="carte cliquable" style="margin-bottom:12px;border-left:4px solid var(--rouge-texte,#EF7B6E)" id="bandeau-prio-clic"><b>' + r.urgents + ' priorité' + (r.urgents > 1 ? 's' : '') + ' à traiter maintenant</b> <span style="color:var(--craie2)">· ' + E(r.items.filter(i => i.niveau === 'urgent').map(i => i.titre).slice(0, 2).join(' · ')) + '</span></div>';
