@@ -2869,3 +2869,10 @@ body:not([data-theme="clair"]) .cg-mats .cg-m{border-bottom-color:var(--trait)}
 .fp-demain{font-size:13px;color:#C9D6CE;margin:12px 0 0;line-height:1.45}.fp-demain b{color:#fff}
 .fp-cta{display:block;width:100%;margin-top:16px;padding:15px;border:0;border-radius:14px;background:var(--or);color:#1A1405;font:inherit;font-weight:600;font-size:16.5px;cursor:pointer}
 .fp-tard{display:block;margin:10px auto 0;padding:8px 14px;background:none;border:0;color:#B9CBBF;font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+
+/* Parcours S : gros bouton en haut du Swipe */
+.sw-haut-s{display:flex;align-items:center;gap:10px;margin-bottom:10px;max-width:560px;align-self:center;width:100%}
+.sw-appli{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;border:0;border-radius:14px;padding:0 16px;font:inherit;font-weight:800;font-size:16px;background:var(--so);color:#1B1405;cursor:pointer}
+.sw-appli span{font-size:22px;line-height:1;margin-top:-2px}
+.sw-haut-s .sw-theme{width:48px;height:48px;margin-left:0}
+.sw-haut2-s{margin-bottom:6px}

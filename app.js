@@ -85,8 +85,8 @@ function testDejaFait(){ return !!(lireMemoire() || {}).testFait; }
 /* =====================================================================
    ÉTAT
    ===================================================================== */
-/* Parcours actifs : A (normal), B, E1 (Élite 1), E2 (Élite 2). X, C, D ne reçoivent plus personne ; les anciens comptes les gardent. */
-var PARCOURS_CONNUS = ['A','B','C','D','X','E1','E2'];
+/* Parcours actifs : B, E1 (Élite 1) et PSWEEP (arrivée directe dans le Swipe). A, X, C, D, E2 ne reçoivent plus personne ; les anciens comptes les gardent. */
+var PARCOURS_CONNUS = ['A','B','C','D','X','E1','E2','PSWEEP'];
 const S = {
   ecran:'engagement', phase:0, parcours:null,
   testRep:{}, testChrono:120, testTimer:null, testCorrige:false, testNote:null,
@@ -399,7 +399,7 @@ window.addEventListener('beforeunload', e => {
   /* Lien d'aperçu : ?apercu=normal | b | e1 | e2 (et l'ancien xx1) montre ce parcours sur ce téléphone */
   try{
     const ap = (new URLSearchParams(location.search).get('apercu') || '').toLowerCase();
-    const P = { xx1:'X', actuel:'B', normal:'A', a:'A', b:'B', e1:'E1', e2:'E2', elite1:'E1', elite2:'E2' }[ap];
+    const P = { xx1:'X', actuel:'B', normal:'A', a:'A', b:'B', e1:'E1', e2:'E2', elite1:'E1', elite2:'E2', psweep:'PSWEEP', s:'PSWEEP' }[ap];
     if(P){ S.parcours = P; ecrireReglage('parcours', P); ecrireReglage('apercuX', true); }
   }catch(e){}
   /* S.taches est un TABLEAU. Object.assign en aurait fait un objet,
@@ -6898,11 +6898,56 @@ function lancerSwipeInvite(){
   swArreterCompte();
   if(S.swInviteTimer){ clearInterval(S.swInviteTimer); S.swInviteTimer = null; }
   S.swEtat = null; S.swPre = null; S.inviteMur = null;
-  S.sw = { invite:true, phase:'charge', lot:null, idx:0, rep:undefined, c:null, serie:0, pts:0, n:0, cc:0, jour:0, hier:0, record:0, lotNum:0, debut:Date.now(), mode:'alea', mat:null, niv:'terminale', nInvite:0 };
+  S.sw = { invite:true, phase:'charge', lot:null, idx:0, rep:undefined, c:null, serie:0, pts:0, n:0, cc:0, jour:0, hier:0, record:0, lotNum:0, debut:Date.now(), mode:'alea', mat:null, niv:'terminale', nInvite:0, parcoursS: !!S.swVeutPsweep };
   S.modalDejaVu = true;
   aller('swipe');
   pister('SWIPE_INVITE_OUVERT');
   swInviteCharger();
+}
+
+/* ---- Parcours PSWEEP : le candidat arrive de la pub directement dans le Swipe, sans compte ---- */
+const S_DELAI_INVITATION = 180000;   // 3 minutes
+function swHautS(w){
+  const jour = w.jour || 0, pct = Math.min(100, Math.round(100 * jour / SW_OBJECTIF)), sj = jour > 0 ? 1 : 0;
+  const nom = 'Aléatoire';
+  const menu = w.menu ? `<div class="sw-menu">${SW_ONGLETS.map(([k, l]) => `<button class="${k === 'alea' ? 'on' : ''}" data-sw-mode="${k}">${l}</button>`).join('')}</div>` : '';
+  return `<div class="sw-haut-s"><button class="sw-appli" data-sw-appli="1" aria-label="Entrer dans l'application">Entrer dans l'application<span aria-hidden="true">›</span></button>${swBoutonTheme('sw-theme')}</div>
+  <div class="sw-haut2 sw-haut2-s"><span class="sw-flamme${sj ? '' : ' eteinte'}" aria-label="Série de ${sj} jour">${ico('flamme',16)} ${nombreFr(sj)} <small>jour${sj > 1 ? 's' : ''}</small></span>
+    <div class="sw-obj2" aria-label="Objectif du jour : ${SW_OBJECTIF} questions. Faites aujourd'hui : ${jour}"><div><span>Aujourd'hui</span><b>${nombreFr(jour)} / ${SW_OBJECTIF}</b></div><i><u style="width:${pct}%"></u></i></div></div>
+  ${w.lot && (w.phase === 'jeu' || w.phase === 'ligue') ? swPoints(w) : ''}${w.phase === 'jeu' && w.lot ? `<div class="sw-mode-l"><button class="sw-mode-b" data-sw-menu="1" aria-expanded="${w.menu ? 'true' : 'false'}" aria-label="Choisir le type de série">${nom} <span aria-hidden="true">▾</span></button><span class="sw-qn">Question ${w.idx + 1} sur ${w.lot.length}</span></div>${menu}` : ''}`;
+}
+function lancerSwipeParcoursS(){
+  if(S.util && S.util.connecte) return;
+  S.swVeutPsweep = true;
+  lancerSwipeInvite();
+  S.swVeutPsweep = false;
+  if(S.sw) S.sw.parcoursS = true;
+  clearTimeout(S.swSTimer);
+  S.swSTimer = setTimeout(proposerApplicationS, S_DELAI_INVITATION);
+  pister('PSWEEP_OUVERT');
+}
+function proposerApplicationS(){
+  const w = S.sw;
+  if(!w || !w.parcoursS || S.ecran !== 'swipe' || w.mur || document.getElementById('invitation') || (S.util && S.util.connecte)) return;
+  pister('PSWEEP_INVITATION_VUE', { reponses: w.nInvite || 0 });
+  fenetreInvitation({ cle:'psweep', icone:'flamme', titre:"Envie de voir le reste de l'application ?", texte:"Compositions chronométrées, cours, actualité et classement. Tu pourras revenir au Swipe quand tu veux.", oui:"Oui, entrer dans l'application", action:() => entrerApplicationS('invitation'), sansFait:true });
+  const non = document.querySelector('#invitation .inv-non'); if(non) non.textContent = 'Continuer le Swipe';
+}
+function entrerApplicationS(motif){
+  const w = S.sw;
+  clearTimeout(S.swSTimer); S.swSTimer = null;
+  if(S.swInviteTimer){ clearInterval(S.swInviteTimer); S.swInviteTimer = null; }
+  const inv = document.getElementById('invitation'); if(inv) inv.remove();
+  { const v = document.getElementById('voile'); if(v){ v.style.zIndex = ''; v.style.background = ''; v.hidden = true; v.innerHTML = ''; } S.modal = null; }
+  pister('PSWEEP_VERS_APPLI', { motif: motif, reponses: w ? (w.nInvite || 0) : 0, secondes: w ? Math.round((Date.now() - w.debut) / 1000) : 0 });
+  pister('APP_ENTERED', { note_diagnostic: null, depuis: 'psweep' });
+  S.sw = null; S.swEtat = null; S.swPre = null; S.inviteMur = null;
+  S.modalDejaVu = false;
+  ecrireReglage('psweepEntre', true);
+  ecrireMemoire(Object.assign({}, lireMemoire() || {}, { dejaVenu:true }));
+  aller('aujourdhui');
+  clearTimeout(S.minuteur);
+  S.minuteur = setTimeout(()=>{ if(!S.util.connecte && !S.inscriptionProposee){ S.inscriptionProposee=true; ecrireReglage('inscription_vue', Date.now()); S.modal='inscription'; S.modalDejaVu=true; surcouche(); } }, DELAI_INSCRIPTION);
 }
 function swInviteCharger(){
   const w = S.sw; if(!w || !w.invite) return;
@@ -7089,6 +7134,7 @@ const swIso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, 
 /* série de jours : le serveur la compte jusqu'à hier tant qu'on n'a pas joué aujourd'hui */
 function swSerieJours(w){ const e = S.swEtat || {}, s = +e.serie_jours || 0; return s + (e.joue_aujourdhui === false && (w.jour || 0) > 0 ? 1 : 0); }
 function swHaut(w, sansMode){
+  if(w.parcoursS) return swHautS(w);
   const jour = w.jour || 0, pct = Math.min(100, Math.round(100 * jour / SW_OBJECTIF)), sj = swSerieJours(w);
   const fil = w.invite ? '' : `<span class="sw-flamme${sj ? '' : ' eteinte'}" aria-label="Série de ${sj} jour${sj > 1 ? 's' : ''}">${ico('flamme',16)} ${nombreFr(sj)} <small>jour${sj > 1 ? 's' : ''}</small></span>`;
   return `<div class="sw-haut2"><button class="sw-x" data-sw-quitter="1" aria-label="Quitter le mode Swipe">✕</button>${fil}
@@ -7188,7 +7234,8 @@ function swJeu(w){
     : `<div class="sw-band ko" role="status"><span class="sw-band-i">${SW_CROIX}</span><span class="sw-band-t"><b>Pas cette fois</b><small>C'était ${E('ABCD'[bon] || '')}${q.options && q.options[bon] ? ' : ' + E(q.options[bon]) : ''}</small></span><span class="sw-band-p">−1</span></div>`);
   const garde = fini && !c.correcte && !w.invite ? `<em>Elle revient dans « Mes erreurs » jusqu'à ce qu'elle soit acquise.</em>` : '';
   const pourquoi = !fini ? '' : (c.explication ? `<div class="sw-pourquoi"><span>Pourquoi</span><p>${E(c.explication)}</p>${garde}</div>` : (garde ? `<div class="sw-pourquoi">${garde}</div>` : ''));
-  const actions = w.invite ? '' : `<div class="sw-actions"><span>${ico('groupe',18)}${q.repondants >= 10 ? nombreFr(q.repondants) + ' candidats ont répondu' : 'Question nouvelle'}</span>
+  const actions = w.parcoursS ? `<div class="sw-actions"><span>${ico('groupe',18)}Question nouvelle</span>
+      <button class="sw-act" data-partage-question="${E(q.id)}" aria-label="Défier un ami sur WhatsApp">${logoReseau('whatsapp')}</button></div>` : w.invite ? '' : `<div class="sw-actions"><span>${ico('groupe',18)}${q.repondants >= 10 ? nombreFr(q.repondants) + ' candidats ont répondu' : 'Question nouvelle'}</span>
       <button class="sw-act" data-partage-question="${E(q.id)}" aria-label="Défier un ami sur WhatsApp">${logoReseau('whatsapp')}</button>
       <button class="sw-act" data-signaler="${E(q.id)}" aria-label="Signaler la question">${ico('drapeau',18)}</button></div>`;
   const dernier = w.idx + 1 >= w.lot.length;
@@ -7472,7 +7519,7 @@ setInterval(() => {
   document.addEventListener('contextmenu', e => { if(e.target.closest && e.target.closest('.sw-bulle')) e.preventDefault(); });
 })();
 document.addEventListener('click', ev => {
-  const t = ev.target.closest('[data-swipe],[data-sw-entrer],[data-sw-rep],[data-sw-suiv],[data-sw-revenir],[data-sw-theme],[data-sw-quitter],[data-sw-palier],[data-sw-jouer],[data-sw-serie],[data-sw-reessayer],[data-sw-mode],[data-sw-mat],[data-sw-niv],[data-sw-rouvrir],[data-sw-menu],[data-sw-choix],[data-sw-commencer],[data-sw-ligue-ok],[data-sw-ligue-tout],[data-sw-voir-erreurs]');
+  const t = ev.target.closest('[data-swipe],[data-sw-entrer],[data-sw-rep],[data-sw-suiv],[data-sw-revenir],[data-sw-theme],[data-sw-quitter],[data-sw-palier],[data-sw-jouer],[data-sw-serie],[data-sw-reessayer],[data-sw-mode],[data-sw-mat],[data-sw-niv],[data-sw-rouvrir],[data-sw-menu],[data-sw-choix],[data-sw-commencer],[data-sw-ligue-ok],[data-sw-ligue-tout],[data-sw-voir-erreurs],[data-sw-appli]');
   if(!t) return;
   const d = t.dataset;
   if(d.swipe) return lancerSwipe();
@@ -7481,6 +7528,7 @@ document.addEventListener('click', ev => {
   if(d.swSuiv) return swPasser(() => swSuivante());
   if(d.swTheme){ S.theme = S.theme === 'sombre' ? 'clair' : 'sombre'; S.themeChoix = S.theme; ecrireReglage('theme', S.theme); appliquerTheme(); return ecranSwipe(); }
   if(d.swRevenir) return swPasser(swRevenirRevue);
+  if(d.swAppli) return entrerApplicationS('bouton');
   if(d.swQuitter) return swQuitter();
   if(d.swPalier) return swPasser(swApresPalier);
   if(d.swJouer) return swPasser(() => { S.sw.phase = 'jeu'; swSuivante(true); });
@@ -7491,6 +7539,7 @@ document.addEventListener('click', ev => {
   if(d.swLigueOk) return swPasser(swLigueFin);
   if(d.swLigueTout){ S.sw.ligueTout = true; pister('SWIPE_LIGUE_TOUT'); return ecranSwipe(); }
   if(d.swVoirErreurs){ pister('SWIPE_BILAN_ERREURS'); S.sw.menu = false; return swChanger('erreurs'); }
+  if(d.swMode && S.sw && S.sw.parcoursS && d.swMode !== 'alea'){ S.sw.menu = false; pister('PSWEEP_SERIE_VERROUILLEE', { mode: d.swMode }); S.modal = 'inscription'; S.erreur = ''; { const v = document.getElementById('voile'); if(v){ v.style.zIndex = '90'; v.style.background = 'rgba(8,14,11,.82)'; } } ecranSwipe(); return surcouche(); }
   if(d.swMode){ if(S.sw){ S.sw.chipsOuverts = false; S.sw.menu = false; if(S.sw.mode === d.swMode){ S.sw.chipsOuverts = d.swMode === 'cours'; return ecranSwipe(); } } return swChanger(d.swMode); }
   if(d.swMat){ S.sw.chipsOuverts = false; if(S.sw.mat === d.swMat && S.sw.mode === 'cours'){ return ecranSwipe(); } S.sw.mode = 'x'; return swChanger('cours', d.swMat); }
   if(d.swNiv) return swChoisirNiveau(d.swNiv);
@@ -11469,20 +11518,27 @@ document.addEventListener('visibilitychange', () => { if(!document.hidden) verif
 ouvrirLienDirect();
 setTimeout(inviterNotifsPremiereOuverture, 9000);
 rendre();
+if(S.parcours === 'PSWEEP' && !(S.util && S.util.connecte) && !lireReglages().psweepEntre) setTimeout(lancerSwipeParcoursS, 0);
 
-/* Les parcours actifs tournent par blocs de 50 nouveaux visiteurs : normal, B, Élite 1, Élite 2 (le serveur compte) */
-async function assignerParcours(){
+/* Les parcours actifs tournent par blocs de 50 nouveaux visiteurs : B, Élite 1, Psweep (le serveur compte) */
+async function assignerParcours(precoce){
+  if(S.parcoursPrecoce && !precoce) return;      // déjà tiré (ou en cours) au démarrage
   if(S.parcours){ pister('PARCOURS_ASSIGNE', { parcours: S.parcours, deja: true }); return; }
   if(testDejaFait() || S.util.connecte || !base) return;
+  if(precoce) S.parcoursPrecoce = true;
   try{
     const { data } = await base.rpc('attribuer_parcours');
     if(PARCOURS_CONNUS.includes(data)){
       S.parcours = data; ecrireReglage('parcours', data);
       pister('PARCOURS_ASSIGNE', { parcours: data });
-    }
-  }catch(e){}
+      /* le Swipe s'ouvre seulement si le candidat est encore sur le tout premier écran : on ne l'arrache pas au test */
+      if(data === 'PSWEEP' && S.ecran === 'engagement') lancerSwipeParcoursS();
+    } else if(precoce) S.parcoursPrecoce = false;
+  }catch(e){ if(precoce) S.parcoursPrecoce = false; }
 }
 setTimeout(assignerParcours, 1500);
+/* un tout nouveau visiteur (aucune trace sur ce téléphone) est tiré au sort sans attendre 1,5 s */
+{ const m = lireMemoire() || {}; if(!S.parcours && !m.nom && !m.testFait && base) setTimeout(() => assignerParcours(true), 500); }
 
 /* =====================================================================
    LA SURPRISE — toutes les 20 minutes d'utilisation, jamais en pleine composition.
