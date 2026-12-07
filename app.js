@@ -6907,6 +6907,7 @@ function lancerSwipeInvite(){
 
 /* ---- Parcours PSWEEP : le candidat arrive de la pub directement dans le Swipe, sans compte ---- */
 const S_DELAI_INVITATION = 180000;   // 3 minutes
+const SW_PSWEEP_DOUCE = 10, SW_PSWEEP_MUR = 20;   // inscription proposée à la 10e réponse, exigée à la 20e
 function swHautS(w){
   const jour = w.jour || 0, pct = Math.min(100, Math.round(100 * jour / SW_OBJECTIF)), sj = jour > 0 ? 1 : 0;
   const nom = 'Aléatoire';
@@ -6931,6 +6932,15 @@ function proposerApplicationS(){
   if(!w || !w.parcoursS || S.ecran !== 'swipe' || w.mur || document.getElementById('invitation') || (S.util && S.util.connecte)) return;
   pister('PSWEEP_INVITATION_VUE', { reponses: w.nInvite || 0 });
   fenetreInvitation({ cle:'psweep', icone:'flamme', titre:"Envie de voir le reste de l'application ?", texte:"Compositions chronométrées, cours, actualité et classement. Tu pourras revenir au Swipe quand tu veux.", oui:"Oui, entrer dans l'application", action:() => entrerApplicationS('invitation'), sansFait:true });
+  const non = document.querySelector('#invitation .inv-non'); if(non) non.textContent = 'Continuer le Swipe';
+}
+function proposerInscriptionDouceS(){
+  const w = S.sw;
+  if(!w || !w.parcoursS || w.doucePropose || w.mur || S.ecran !== 'swipe' || S.modal || document.getElementById('invitation') || (S.util && S.util.connecte)) return;
+  w.doucePropose = true;
+  pister('PSWEEP_INSCRIPTION_PROPOSEE', { reponses: w.nInvite || 0, secondes: Math.round((Date.now() - w.debut) / 1000) });
+  fenetreInvitation({ cle:'psweep_compte', icone:'flamme', titre:'Garde ta progression', texte:`Tu as répondu à ${nombreFr(w.nInvite || 0)} questions. Crée ton compte gratuit pour garder ta série, ta note et ton rang.`, oui:'Créer mon compte gratuit', sansFait:true,
+    action:() => { pister('PSWEEP_INSCRIPTION_CLIC', { reponses: w.nInvite || 0 }); S.modal = 'inscription'; S.erreur = ''; { const v = document.getElementById('voile'); if(v){ v.style.zIndex = '90'; v.style.background = 'rgba(8,14,11,.82)'; } } surcouche(); } });
   const non = document.querySelector('#invitation .inv-non'); if(non) non.textContent = 'Continuer le Swipe';
 }
 function entrerApplicationS(motif){
@@ -6966,7 +6976,7 @@ function swInviteCharger(){
   });
 }
 function swInviteDepasse(w){
-  return (Date.now() - w.debut) >= SW_INVITE_MIN * 60000 || w.nInvite >= SW_INVITE_REP || (!!w.lot && w.idx >= w.lot.length - 1);
+  return (Date.now() - w.debut) >= SW_INVITE_MIN * 60000 || w.nInvite >= (w.parcoursS ? SW_PSWEEP_MUR : SW_INVITE_REP) || (!!w.lot && w.idx >= w.lot.length - 1);
 }
 function swInviteVeille(){
   const w = S.sw;
@@ -7036,7 +7046,7 @@ async function swRepondre(i){
   w.rep = i; w.c = local;
   if(local) swCompter(w, q, local);
   ecranSwipe();
-  if(w.invite){ w.nInvite++; w.tRep = Date.now(); if(swInviteDepasse(w)) setTimeout(swInviteMur, 2600); return; }   // invité : rien n'est envoyé au serveur
+  if(w.invite){ w.nInvite++; w.tRep = Date.now(); if(swInviteDepasse(w)) setTimeout(swInviteMur, 2600); else if(w.parcoursS && w.nInvite >= SW_PSWEEP_DOUCE && !w.doucePropose) setTimeout(proposerInscriptionDouceS, 1800); return; }   // invité : rien n'est envoyé au serveur
   const ctx = q.contexte === 'erreurs' ? 'erreurs' : 'revision';
   let r = await corrigerAuServeur(q.id, [i], ctx, temps, 'swipe');
   if(r && r.reseau && local){ await new Promise(ok => setTimeout(ok, 2500)); r = await corrigerAuServeur(q.id, [i], ctx, temps, 'swipe'); }
