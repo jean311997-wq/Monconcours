@@ -3255,28 +3255,42 @@ async function chargerOptimisation(){
   const benef = ca - pub - autres;
   const manuel = '<span class="vert-txt">saisi à la main</span>';
   const c = (v, l, d) => `<div class="compteur"><div class="v num">${v}</div><div class="l">${l}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
+  const titre = t => `<div style="font-weight:700;font-size:13px;letter-spacing:.02em;margin:16px 0 8px;color:var(--or)">${t}</div>`;
   const peutSaisir = !!(A.admin || A.investisseur);
+  const plus5 = (Number(o.plus5_inscrits) || 0) + (Number(o.plus5_non_inscrits) || 0);
   z.innerHTML = `
-    <div class="bloc">
-      <div class="libelle">Optimisation lancée depuis le 7 décembre<span>du 7 décembre à aujourd'hui · pubs relancées le 7 décembre</span></div>
+    <div class="bloc" style="border:2px solid var(--or);border-radius:16px;padding:16px 14px 14px;background:color-mix(in srgb, var(--or) 9%, transparent);box-shadow:0 10px 30px -16px color-mix(in srgb, var(--or) 55%, transparent)">
+      <div style="font-family:var(--d);font-weight:800;font-size:22px;line-height:1.15;letter-spacing:-.02em">Optimisation lancée depuis le 7 décembre</div>
+      <div class="sous" style="margin-top:4px">Tout est compté du 7 décembre à aujourd'hui. Pubs relancées le 7 décembre.</div>
+
+      ${titre('LES PERSONNES VENUES SUR LE SITE')}
       <div class="compteurs six">
-        ${c(nombre(o.nouveaux), 'Nouveaux inscrits')}
-        ${c(nombre(o.inscrits_venus), 'Utilisateurs au total', 'inscrits venus depuis le 7 décembre')}
-        ${c(nombre(o.actifs), 'Utilisateurs actifs', 'ont répondu à des questions ou composé depuis le 7')}
+        ${c(nombre(o.visiteurs), 'Visiteurs du site', 'tout le monde : <b>' + nombre(o.inscrits_venus) + '</b> inscrits + <b>' + nombre(o.non_inscrits) + '</b> non inscrits')}
+        ${c(nombre(o.inscrits_venus), 'Inscrits venus', 'dont <b>' + nombre(o.nouveaux) + '</b> nouveau' + (o.nouveaux > 1 ? 'x' : '') + ' inscrit' + (o.nouveaux > 1 ? 's' : '') + ' depuis le 7')}
+        ${c(nombre(o.nouveaux), 'Nouveaux inscrits', 'comptes créés depuis le 7 décembre')}
+        ${c(nombre(o.actifs), 'Utilisateurs actifs', 'sur les ' + nombre(o.inscrits_venus) + ' inscrits venus : ont répondu à des questions ou composé')}
+        ${c(nombre(plus5), 'Personnes restées plus de 5 min', '<b>' + nombre(o.plus5_inscrits) + '</b> inscrits + <b>' + nombre(o.plus5_non_inscrits) + '</b> non inscrits · sur ' + nombre(o.visiteurs) + ' visiteurs')}
+        ${c(nombre(o.participants_concours), 'Participants au concours', 'inscrits à une épreuve')}
+      </div>
+
+      ${titre('LA PUBLICITÉ')}
+      <div class="compteurs six">
         ${c(nombre(o.pub_portee), 'Personnes touchées par la pub', manuel)}
-        ${c(nombre(o.visiteurs), 'Visiteurs du site', '<b>' + nombre(o.visiteurs_inscrits) + '</b> inscrits · <b>' + nombre(o.visiteurs_non_inscrits) + '</b> non inscrits')}
+        ${c(F(pub), 'Dépenses publicitaires', manuel)}
+        ${c(cac, 'Coût d\'acquisition d\'un payant', 'dépenses pub ÷ ' + nombre(o.payeurs) + ' payant' + (o.payeurs > 1 ? 's' : ''))}
+        ${c(roas, 'Retour sur pub (ROAS)', 'chiffre d\'affaires ÷ dépenses pub')}
+      </div>
+
+      ${titre('LES VENTES')}
+      <div class="compteurs six">
+        ${c(nombre(o.paiements), 'Paiements effectués')}
         ${c(nombre(o.abo_mensuels), 'Abonnements mensuels vendus')}
         ${c(nombre(o.abo_annuels), 'Abonnements annuels vendus')}
-        ${c(F(ca), 'Chiffre d\'affaires')}
-        ${c(cac, 'Coût d\'acquisition d\'un payant', 'dépenses pub ÷ ' + nombre(o.payeurs) + ' payant' + (o.payeurs > 1 ? 's' : ''))}
-        ${c(nombre(o.participants_concours), 'Participants au concours', 'inscrits à une épreuve')}
-        ${c(nombre(o.paiements), 'Paiements effectués')}
-        ${c(F(pub), 'Dépenses publicitaires', manuel)}
-        ${c(`<span style="${benef < 0 ? 'color:var(--rouge-texte)' : ''}">${F(benef)}</span>`, 'Bénéfice net', 'chiffre d\'affaires − pub' + (autres ? ' − autres dépenses (' + F(autres) + ')' : ''))}
-        ${c(roas, 'Retour sur pub (ROAS)', 'chiffre d\'affaires ÷ dépenses pub')}
         ${c(nombre(o.renouvellements), 'Renouvellements', 'clients qui avaient déjà payé')}
+        ${c(F(ca), 'Chiffre d\'affaires')}
+        ${c(`<span style="${benef < 0 ? 'color:var(--rouge-texte)' : ''}">${F(benef)}</span>`, 'Bénéfice net', 'chiffre d\'affaires − pub' + (autres ? ' − autres dépenses (' + F(autres) + ')' : ''))}
       </div>
-      ${peutSaisir ? `<div class="carte" style="margin-top:10px">
+      ${peutSaisir ? `<div class="carte" style="margin-top:14px">
         <b>Saisie manuelle</b> <span class="sous" style="font-size:12.5px">· totaux depuis le 7 décembre, à mettre à jour depuis le Gestionnaire de publicités${o.maj_manuel ? ' · dernière mise à jour le ' + E(dateHeure(o.maj_manuel)) : ''}</span>
         <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;align-items:flex-end">
           <label>Personnes touchées par la pub<br><input type="number" min="0" step="1" id="optim-pub_portee" value="${Number(o.pub_portee) || ''}"></label>
