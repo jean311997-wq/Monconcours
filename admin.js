@@ -3271,6 +3271,8 @@ async function chargerOptimisation(){
         ${c(nombre(o.actifs), 'Utilisateurs actifs', 'sur les ' + nombre(o.inscrits_venus) + ' inscrits venus : ont répondu à des questions ou composé')}
         ${c(nombre(plus5), 'Personnes restées plus de 5 min', '<b>' + nombre(o.plus5_inscrits) + '</b> inscrits + <b>' + nombre(o.plus5_non_inscrits) + '</b> non inscrits · sur ' + nombre(o.visiteurs) + ' visiteurs')}
         ${c(nombre(o.participants_concours), 'Participants au concours', 'inscrits à une épreuve')}
+        ${c(nombre(o.app_total), 'Application téléchargée', '<b>' + nombre(o.app_apk) + '</b> ont téléchargé l\'APK · <b>' + nombre(o.app_installee) + '</b> l\'ont installée sur l\'écran d\'accueil')}
+        ${c(nombre(o.notifs_depuis), 'Notifications activées', 'depuis le 7 décembre · ' + nombre(o.notifs_total) + ' au total depuis le début')}
       </div>
 
       ${titre('LA PUBLICITÉ')}
