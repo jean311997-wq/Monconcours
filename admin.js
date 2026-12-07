@@ -3261,10 +3261,10 @@ async function chargerOptimisation(){
       <div class="libelle">Optimisation lancée depuis le 7 décembre<span>du 7 décembre à aujourd'hui · pubs relancées le 7 décembre</span></div>
       <div class="compteurs six">
         ${c(nombre(o.nouveaux), 'Nouveaux inscrits')}
-        ${c(nombre(o.total_utilisateurs), 'Utilisateurs au total')}
-        ${c(nombre(o.actifs), 'Utilisateurs actifs', 'venus au moins une fois depuis le 7')}
+        ${c(nombre(o.inscrits_venus), 'Utilisateurs au total', 'inscrits venus depuis le 7 décembre')}
+        ${c(nombre(o.actifs), 'Utilisateurs actifs', 'ont répondu à des questions ou composé depuis le 7')}
         ${c(nombre(o.pub_portee), 'Personnes touchées par la pub', manuel)}
-        ${c(nombre(o.visiteurs), 'Visiteurs du site', 'inscrits et non inscrits')}
+        ${c(nombre(o.visiteurs), 'Visiteurs du site', '<b>' + nombre(o.visiteurs_inscrits) + '</b> inscrits · <b>' + nombre(o.visiteurs_non_inscrits) + '</b> non inscrits')}
         ${c(nombre(o.abo_mensuels), 'Abonnements mensuels vendus')}
         ${c(nombre(o.abo_annuels), 'Abonnements annuels vendus')}
         ${c(F(ca), 'Chiffre d\'affaires')}
