@@ -6930,7 +6930,24 @@ function swHautS(w){
   return `<div class="sw-haut-s"><button class="sw-appli" data-sw-appli="1" aria-label="Entrer dans l'application">Entrer dans l'application<span aria-hidden="true">›</span></button>${swBoutonTheme('sw-theme')}</div>
   <div class="sw-haut2 sw-haut2-s"><span class="sw-flamme${sj ? '' : ' eteinte'}" aria-label="Série de ${sj} jour">${ico('flamme',16)} ${nombreFr(sj)} <small>jour${sj > 1 ? 's' : ''}</small></span>
     <div class="sw-obj2" aria-label="Objectif du jour : ${SW_OBJECTIF} questions. Faites aujourd'hui : ${jour}"><div><span>Aujourd'hui</span><b>${nombreFr(jour)} / ${SW_OBJECTIF}</b></div><i><u style="width:${pct}%"></u></i></div></div>
-  ${w.lot && (w.phase === 'jeu' || w.phase === 'ligue') ? swPoints(w) : ''}${w.phase === 'jeu' && w.lot ? `<div class="sw-mode-l"><button class="sw-mode-b" data-sw-menu="1" aria-expanded="${w.menu ? 'true' : 'false'}" aria-label="Choisir le type de série">${nom} <span aria-hidden="true">▾</span></button><span class="sw-qn">Question ${w.idx + 1} sur ${w.lot.length}</span></div>${menu}` : ''}`;
+  ${swPuceS(w)}${w.lot && (w.phase === 'jeu' || w.phase === 'ligue') ? swPoints(w) : ''}${w.phase === 'jeu' && w.lot ? `<div class="sw-mode-l"><button class="sw-mode-b" data-sw-menu="1" aria-expanded="${w.menu ? 'true' : 'false'}" aria-label="Choisir le type de série">${nom} <span aria-hidden="true">▾</span></button><span class="sw-qn">Question ${w.idx + 1} sur ${w.lot.length}</span></div>${menu}` : ''}`;
+}
+/* Psweep : deux petites puces sous l'en-tête. Avant le mur, combien de questions restent ;
+   une fois inscrit, la composition du soir et le temps qu'il reste. */
+function swPuceS(w){
+  if(!w || w.phase !== 'jeu') return '';
+  if(S.util && S.util.connecte){
+    const e = S.epreuve;
+    if(!e || !e.inscrit || !['a_venir','en_cours'].includes(e.etat) || e.etat === 'en_cours') return '';
+    const ms = Date.parse(e.debut_le) - Date.now(); if(ms <= 0 || ms > 36 * 3600000) return '';
+    const mn = Math.ceil(ms / 60000), txt = mn >= 60 ? Math.floor(mn / 60) + ' h ' + String(mn % 60).padStart(2, '0') : mn + ' min';
+    return `<div class="sw-puce sw-puce-ok" role="status">Inscrit à la composition ${E(soirQuand(e))} · dans ${txt}</div>`;
+  }
+  if(w.rep !== undefined || !w.parcoursS) return '';
+  const reste = SW_PSWEEP_MUR - (w.idx || 0);
+  if(reste === 2) return '<div class="sw-puce" role="status">Encore 2 questions avant ton niveau</div>';
+  if(reste === 1) return '<div class="sw-puce sw-puce-der" role="status">Dernière question avant ton niveau</div>';
+  return '';
 }
 function lancerSwipeParcoursS(){
   if(S.util && S.util.connecte) return;
@@ -7014,11 +7031,54 @@ function notifsPsweep(essai){
     oui:'Activer les notifications', sansFait:true,
     action:() => { pister('PSWEEP_NOTIFS_CLIC'); activerNotifsSeules(); } });
 }
+/* Psweep : la composition nationale du soir, quand elle est encore ouverte à l'entrée */
+function soirOuvert(){
+  const e = S.epreuve;
+  if(!e || !['a_venir','en_cours'].includes(e.etat)) return null;
+  if(!(Date.now() < Date.parse(e.entree_fin_le || e.fin_le))) return null;
+  if(Date.parse(e.debut_le) - Date.now() > 36 * 3600000) return null;
+  return e;
+}
+function soirQuand(e){
+  if(e.etat === 'en_cours') return "en cours, on peut encore entrer jusqu'à " + heureH(e.entree_fin_le || e.fin_le);
+  const j = jourCourtNat(e.debut_le);
+  return (j === "Aujourd'hui" ? 'ce soir' : j === 'Demain' ? 'demain' : j.toLowerCase()) + ' à ' + heureH(e.debut_le);
+}
+function soirNom(e){ return String(e.titre || '').replace(/^Composition nationale\s*(\(simulation\))?\s*·\s*/i, '').trim(); }
+/* le bloc du mur d'inscription : ce que le candidat va manquer */
+function murSoirHtml(){
+  if(!S.inviteMur || !S.inviteMur.psweep) return '';
+  const e = soirOuvert(); if(!e) return '';
+  const nb = +e.inscrits || 0, nom = soirNom(e);
+  return `<div class="mur-soir"><b>Composition nationale ${E(soirQuand(e))}</b>`
+    + `<span>${nom ? E(nom) + ' · ' : ''}${nb >= 20 ? nombreFr(nb) + ' candidats déjà inscrits. ' : ''}Crée ton compte : tu es inscrit à la composition dans la foulée.</span></div>`;
+}
+function murScoreTexte(){
+  const m = S.inviteMur;
+  if(!m || !m.psweep || !m.n) return '';
+  const b = m.bonnes || 0;
+  return `Tu as ${b} bonne${b > 1 ? 's' : ''} réponse${b > 1 ? 's' : ''} sur ${m.n}. Crée ton compte gratuit pour garder ton score et voir ta place au classement.`;
+}
+/* après l'inscription depuis Psweep : on l'inscrit à la composition du soir, sans autre geste */
+async function psweepInscrireSoir(){
+  const e = soirOuvert();
+  if(!e || e.inscrit || !base || !(S.util && S.util.connecte)) return;
+  try{
+    const { data } = await base.rpc('inscrire_epreuve', { p_epreuve: e.id, p_afficher_nom: false });
+    if(data && data.ok){
+      e.inscrit = true; e.inscrits = data.inscrits;
+      S.epreuve = e; memoEcrire('epreuve', S.epreuve, true);
+      pister('PSWEEP_SOIR_INSCRIT', { epreuve: e.id });
+      toast('Tu es inscrit à la composition nationale ' + soirQuand(e) + '.', 6000);
+      if(S.ecran === 'swipe') ecranSwipe();
+    }
+  }catch(err){}
+}
 /* Psweep : tout toucher autre que répondre, passer ou entrer dans l'application
    demande l'inscription ; une fois dans l'application, le 2e toucher l'exige */
 function psweepMurAppli(motif){
   if(S.util && S.util.connecte) return;
-  S.inviteMur = { n:0 }; S.modal = 'inscription'; S.erreur = '';
+  S.inviteMur = { n:0, psweep:true }; S.modal = 'inscription'; S.erreur = '';
   { const v = document.getElementById('voile'); if(v){ v.style.zIndex = '90'; v.style.background = 'rgba(8,14,11,.82)'; } }
   pister('PSWEEP_MUR_APPLI', { motif: motif });
   surcouche();
@@ -7071,7 +7131,7 @@ function swInviteMur(){
   const w = S.sw; if(!w || !w.invite || S.util.connecte || w.mur) return;
   w.mur = true;
   if(S.swInviteTimer){ clearInterval(S.swInviteTimer); S.swInviteTimer = null; }
-  S.inviteMur = { n:w.nInvite };
+  S.inviteMur = { n:w.nInvite, bonnes:(w.avant && w.avant.justes) || 0, psweep:!!w.parcoursS };
   S.modal = 'inscription'; S.erreur = '';
   { const v = document.getElementById('voile'); if(v){ v.style.zIndex = '90'; v.style.background = 'rgba(8,14,11,.82)'; } }
   pister('SWIPE_INVITE_MUR', { reponses:w.nInvite, minutes:Math.round((Date.now() - w.debut) / 60000) });
@@ -10542,7 +10602,7 @@ function surcouche(){
   const mode = S.modal;                       // inscription · connexion · oubli
   const titres = { inscription:'Crée ton compte gratuitement en 30 secondes', connexion:'Connexion', oubli:'Mot de passe oublié' };
   const intros = {
-    inscription: S.inviteMur && !S.inviteMur.n ? 'Crée ton compte gratuit pour continuer : ta note, ton rang et ta progression seront enregistrés.' : S.inviteMur ? `Bravo, tu as répondu à ${S.inviteMur.n} question${S.inviteMur.n > 1 ? 's' : ''}. Crée ton compte gratuit pour continuer : ta note, ton rang et ta progression seront enregistrés.` : "",
+    inscription: murScoreTexte() ? murScoreTexte() : S.inviteMur && !S.inviteMur.n ? 'Crée ton compte gratuit pour continuer : ta note, ton rang et ta progression seront enregistrés.' : S.inviteMur ? `Bravo, tu as répondu à ${S.inviteMur.n} question${S.inviteMur.n > 1 ? 's' : ''}. Crée ton compte gratuit pour continuer : ta note, ton rang et ta progression seront enregistrés.` : "",
     connexion:"Entre ton numéro et ton mot de passe pour retrouver ta progression.",
     oubli:"Donne ton numéro et la couleur choisie à l'inscription, puis choisis un nouveau mot de passe. Trois essais au plus : ensuite, l'administrateur s'en occupe sur WhatsApp."
   };
@@ -10556,6 +10616,7 @@ function surcouche(){
 
     <div class="titre-panneau">${titres[mode]}</div>
     ${intros[mode] ? `<p class="intro">${intros[mode]}</p>` : ''}
+    ${mode === 'inscription' ? murSoirHtml() : ''}
 
     ${S.erreur?`<div class="alerte" role="alert">${E(S.erreur)}</div>`:''}
 
@@ -10755,7 +10816,7 @@ document.addEventListener('click', ev=>{
         if(S.defi && S.defi.etat === 'connexion') ouvrirDefi(S.defi.id);
         else if(S.ecran === 'verrou' && S.testNote !== null){ if(estXX1() || estE2()) lancerRepriseX(); else aller('resultat'); }
         else if(S.ecran === 'verrou_d' && S.testNote !== null){ S.verrouDEtape = 2; aller('verrou_d'); }
-        else if(reprendreSwipe){ try{ swEcrire('vu', 1); }catch(e){} lancerSwipe(); }   /* Psweep : le Swipe continue sans repasser par l'écran d'entrée */
+        else if(reprendreSwipe){ try{ swEcrire('vu', 1); }catch(e){} lancerSwipe(); psweepInscrireSoir(); }   /* Psweep : le Swipe continue sans repasser par l'écran d'entrée */
         else aller('aujourdhui');
       });
       return;

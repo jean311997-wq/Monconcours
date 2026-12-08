@@ -2876,3 +2876,11 @@ body:not([data-theme="clair"]) .cg-mats .cg-m{border-bottom-color:var(--trait)}
 .sw-appli span{font-size:22px;line-height:1;margin-top:-2px}
 .sw-haut-s .sw-theme{width:48px;height:48px;margin-left:0}
 .sw-haut2-s{margin-bottom:6px}
+
+/* Psweep : puces de progression et bloc de la composition du soir */
+.sw-puce{align-self:center;max-width:560px;margin:2px auto 8px;padding:6px 14px;border-radius:999px;background:rgba(227,168,43,.14);color:var(--so);font-size:13px;font-weight:700;text-align:center;line-height:1.3}
+.sw-puce-der{background:var(--so);color:#1B1405}
+.sw-puce-ok{background:rgba(63,191,134,.16);color:#3FBF86}
+.mur-soir{display:flex;flex-direction:column;gap:3px;margin:0 0 14px;padding:11px 13px;border-radius:12px;border:1px solid rgba(227,168,43,.45);background:rgba(227,168,43,.10);font-size:13px;line-height:1.45}
+.mur-soir b{font-size:14px}
+.mur-soir span{color:var(--craie2)}
