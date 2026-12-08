@@ -6907,7 +6907,8 @@ function lancerSwipeInvite(){
 
 /* ---- Parcours PSWEEP : le candidat arrive de la pub directement dans le Swipe, sans compte ---- */
 const S_DELAI_INVITATION = 180000;   // 3 minutes
-const SW_PSWEEP_DOUCE = 10, SW_PSWEEP_MUR = 20;   // inscription proposée à la 10e réponse, exigée à la 20e
+const SW_PSWEEP_DOUCE = 99, SW_PSWEEP_MUR = 3;   // Psweep : inscription obligatoire au 3e swipe (3e réponse ou passage à la 4e question)
+const PSWEEP_TOUCHES_APPLI = 2;   // dans l'application, inscription obligatoire au 2e toucher
 function swHautS(w){
   const jour = w.jour || 0, pct = Math.min(100, Math.round(100 * jour / SW_OBJECTIF)), sj = jour > 0 ? 1 : 0;
   const nom = 'Aléatoire';
@@ -6954,11 +6955,37 @@ function entrerApplicationS(motif){
   S.sw = null; S.swEtat = null; S.swPre = null; S.inviteMur = null;
   S.modalDejaVu = false;
   ecrireReglage('psweepEntre', true);
+  S.psweepAppli = true;
   ecrireMemoire(Object.assign({}, lireMemoire() || {}, { dejaVenu:true }));
   aller('aujourdhui');
   clearTimeout(S.minuteur);
   S.minuteur = setTimeout(()=>{ if(!S.util.connecte && !S.inscriptionProposee){ S.inscriptionProposee=true; ecrireReglage('inscription_vue', Date.now()); S.modal='inscription'; S.modalDejaVu=true; surcouche(); } }, DELAI_INSCRIPTION);
 }
+/* Psweep : tout toucher autre que répondre, passer ou entrer dans l'application
+   demande l'inscription ; une fois dans l'application, le 2e toucher l'exige */
+function psweepMurAppli(motif){
+  if(S.util && S.util.connecte) return;
+  S.inviteMur = { n:0 }; S.modal = 'inscription'; S.erreur = '';
+  { const v = document.getElementById('voile'); if(v){ v.style.zIndex = '90'; v.style.background = 'rgba(8,14,11,.82)'; } }
+  pister('PSWEEP_MUR_APPLI', { motif: motif });
+  surcouche();
+}
+window.addEventListener('click', ev => {
+  if(S.util && S.util.connecte) return;
+  const el = ev.target.closest && ev.target.closest('button,a,[role="button"],input,select,label,[data-aller],[data-onglet]');
+  if(!el || el.closest('#voile,#invitation')) return;
+  const w = S.sw;
+  if(S.ecran === 'swipe' && w && w.parcoursS){
+    if(w.mur || el.closest('[data-sw-rep],[data-sw-suiv],[data-sw-appli],[data-sw-revenir],[data-sw-reessayer]')) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    pister('PSWEEP_TOUCHE_AUTRE', { reponses: w.nInvite || 0 });
+    return swInviteMur();
+  }
+  if(!S.psweepAppli || S.ecran === 'swipe' || S.inviteMur) return;
+  const n = (lireReglages().psweepTouches || 0) + 1;
+  ecrireReglage('psweepTouches', n);
+  if(n >= PSWEEP_TOUCHES_APPLI){ ev.preventDefault(); ev.stopImmediatePropagation(); psweepMurAppli('toucher'); }
+}, true);
 function swInviteCharger(){
   const w = S.sw; if(!w || !w.invite) return;
   w.phase = 'charge'; w.msg = '';
@@ -7072,6 +7099,7 @@ async function swRepondre(i){
 function swSuivante(sansPalier){
   const w = S.sw; if(!w || w.revue != null) return;
   if(w.invite && swInviteDepasse(w)) return swInviteMur();
+  if(w.parcoursS && w.phase === 'jeu' && w.idx >= SW_PSWEEP_MUR - 1 && !(S.util && S.util.connecte)) return swInviteMur();
   if(w.phase === 'jeu' && w.rep === undefined && !sansPalier) return;
   if(w.phase === 'jeu' && !sansPalier && w.c && w.c.ok && w.c.correcte && w.serie > 0 && w.serie % 10 === 0 && !w.palierVu){
     w.palierVu = true; w.phase = 'palier'; return ecranSwipe();
@@ -10453,7 +10481,7 @@ function surcouche(){
   const mode = S.modal;                       // inscription · connexion · oubli
   const titres = { inscription:'Crée ton compte gratuitement en 30 secondes', connexion:'Connexion', oubli:'Mot de passe oublié' };
   const intros = {
-    inscription: S.inviteMur ? `Bravo, tu as répondu à ${S.inviteMur.n} question${S.inviteMur.n > 1 ? 's' : ''}. Crée ton compte gratuit pour continuer : ta note, ton rang et ta progression seront enregistrés.` : "",
+    inscription: S.inviteMur && !S.inviteMur.n ? 'Crée ton compte gratuit pour continuer : ta note, ton rang et ta progression seront enregistrés.' : S.inviteMur ? `Bravo, tu as répondu à ${S.inviteMur.n} question${S.inviteMur.n > 1 ? 's' : ''}. Crée ton compte gratuit pour continuer : ta note, ton rang et ta progression seront enregistrés.` : "",
     connexion:"Entre ton numéro et ton mot de passe pour retrouver ta progression.",
     oubli:"Donne ton numéro et la couleur choisie à l'inscription, puis choisis un nouveau mot de passe. Trois essais au plus : ensuite, l'administrateur s'en occupe sur WhatsApp."
   };
@@ -11529,6 +11557,7 @@ ouvrirLienDirect();
 setTimeout(inviterNotifsPremiereOuverture, 9000);
 rendre();
 if(S.parcours === 'PSWEEP' && !(S.util && S.util.connecte) && !lireReglages().psweepEntre) setTimeout(lancerSwipeParcoursS, 0);
+else if(S.parcours === 'PSWEEP' && !(S.util && S.util.connecte) && lireReglages().psweepEntre){ S.psweepAppli = true; if((lireReglages().psweepTouches || 0) >= PSWEEP_TOUCHES_APPLI) setTimeout(() => psweepMurAppli('retour'), 400); }
 
 /* Les parcours actifs tournent par blocs de 50 nouveaux visiteurs : B, Élite 1, Psweep (le serveur compte) */
 async function assignerParcours(precoce){
