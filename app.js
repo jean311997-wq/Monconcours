@@ -8800,6 +8800,12 @@ function ouvrirLienDirect(){
   else if(p.has('avis') || p.has('annonce')) setTimeout(() => chargerNotifications(), 1200);
   else if(p.has('communaute')){ cible = 'communaute'; if(/^[0-9a-f-]{36}$/i.test(p.get('communaute') || '')) S.commFocus = p.get('communaute'); }
   else if(p.has('installer')){ S.modalDejaVu = true; setTimeout(fenetreInstaller, 1200); }
+  else if(p.has('psweep')){   /* lien de pub Psweep : arrivée directe dans le Swipe, avec les règles du parcours Psweep */
+    S.modalDejaVu = true;
+    if(!S.parcours && !(S.util && S.util.connecte)){ S.parcours = 'PSWEEP'; S.parcoursPrecoce = true; ecrireReglage('parcours', 'PSWEEP'); pister('PARCOURS_ASSIGNE', { parcours: 'PSWEEP', lien: true }); }
+    pister('PSWEEP_LIEN_OUVERT', { connecte: !!(S.util && S.util.connecte) });
+    setTimeout(() => { if(S.util && S.util.connecte){ if(!S.sw) lancerSwipe(); } else if(!S.sw) lancerSwipeParcoursS(); }, 250);
+  }
   else if(p.has('swipe')){ S.modalDejaVu = true; pister('SWIPE_LIEN_OUVERT', { connecte: !!(S.util && S.util.connecte) }); setTimeout(() => { if(S.util.connecte) lancerSwipe(); else lancerSwipeInvite(); }, 250); }
   else if(p.has('actualite')){ cible = 'actualite'; if(p.get('actualite') === 'international') S.actuOnglet = 'international'; pister('ACTU_LIEN_OUVERT', { connecte: !!(S.util && S.util.connecte) }); }
   else if(p.has('compte')) cible = 'compte';
