@@ -6961,6 +6961,45 @@ function entrerApplicationS(motif){
   clearTimeout(S.minuteur);
   S.minuteur = setTimeout(()=>{ if(!S.util.connecte && !S.inscriptionProposee){ S.inscriptionProposee=true; ecrireReglage('inscription_vue', Date.now()); S.modal='inscription'; S.modalDejaVu=true; surcouche(); } }, DELAI_INSCRIPTION);
 }
+/* Psweep : après l'inscription le Swipe continue ; au 5e swipe on propose l'installation de
+   l'application, puis l'activation des notifications */
+const PSWEEP_INSTALL_AU = 5;
+function psweepCompterReponse(){
+  if(S.parcours !== 'PSWEEP') return;
+  const n = (lireReglages().psweepRep || 0) + 1;
+  ecrireReglage('psweepRep', n);
+  if(n >= PSWEEP_INSTALL_AU && S.util && S.util.connecte && !lireReglages().psweepInstallVu) setTimeout(() => proposerInstallationPsweep(0), 1800);
+}
+function proposerInstallationPsweep(essai){
+  if(!(S.util && S.util.connecte) || lireReglages().psweepInstallVu) return;
+  if(S.modal || document.getElementById('invitation') || enComposition()){
+    if(essai < 8) setTimeout(() => proposerInstallationPsweep(essai + 1), 5000);
+    return;
+  }
+  ecrireReglage('psweepInstallVu', true);
+  if(estInstallee()){ pister('PSWEEP_INSTALL_DEJA'); return notifsPsweep(0); }
+  S.psweepChaine = true;
+  pister('PSWEEP_INSTALL_PROPOSE', { reponses: lireReglages().psweepRep || 0 });
+  fenetreInvitation({ cle:'psweep_install', icone:'telecharger', titre:'Installe Mon Concours',
+    texte:'Mets le Swipe sur ton écran d\'accueil : il s\'ouvre en un clic, même avec peu de réseau.',
+    oui:'Installer l\'application', sansFait:true,
+    action:() => { pister('PSWEEP_INSTALL_CLIC'); installerAppli(); setTimeout(() => { if(S.psweepChaine && !S._installeVu) notifsPsweep(0); }, 9000); } });
+  const non = document.querySelector('#invitation .inv-non');
+  if(non){ const fermer = non.onclick; non.onclick = () => { fermer && fermer(); pister('PSWEEP_INSTALL_REFUSE'); S.psweepChaine = false; setTimeout(() => notifsPsweep(0), 800); }; }
+}
+function notifsPsweep(essai){
+  if(!(S.util && S.util.connecte) || !pushPossible() || Notification.permission !== 'default' || S.rappel || lireReglages().psweepNotifsVu) return;
+  if(S.modal || document.getElementById('invitation') || enComposition()){
+    if(essai < 8) setTimeout(() => notifsPsweep(essai + 1), 5000);
+    return;
+  }
+  ecrireReglage('psweepNotifsVu', true);
+  pister('PSWEEP_NOTIFS_PROPOSEES');
+  fenetreInvitation({ cle:'psweep_notifs', icone:'cloche', titre:'Reste prévenu',
+    texte:'Active les notifications : tes rappels, tes résultats et la composition nationale arrivent même quand tu es sur Facebook ou WhatsApp.',
+    oui:'Activer les notifications', sansFait:true,
+    action:() => { pister('PSWEEP_NOTIFS_CLIC'); activerNotifsSeules(); } });
+}
 /* Psweep : tout toucher autre que répondre, passer ou entrer dans l'application
    demande l'inscription ; une fois dans l'application, le 2e toucher l'exige */
 function psweepMurAppli(motif){
@@ -7071,6 +7110,7 @@ async function swRepondre(i){
     ? { ok:true, local:true, correcte: q.bonnes.length === 1 && +q.bonnes[0] === i, bonnes: q.bonnes.map(Number), explication: q.explication || null }
     : null;
   w.rep = i; w.c = local;
+  psweepCompterReponse();
   if(local) swCompter(w, q, local);
   ecranSwipe();
   if(w.invite){ w.nInvite++; w.tRep = Date.now(); if(swInviteDepasse(w)) setTimeout(swInviteMur, 2600); else if(w.parcoursS && w.nInvite >= SW_PSWEEP_DOUCE && !w.doucePropose) setTimeout(proposerInscriptionDouceS, 1800); return; }   // invité : rien n'est envoyé au serveur
@@ -10449,6 +10489,7 @@ function ouvrirAppli(){
 function installeReussi(){
   if(S._installeVu) return; S._installeVu = true;
   S.appliLa = true; S.installer = null;
+  if(S.psweepChaine){ S.psweepChaine = false; setTimeout(() => notifsPsweep(0), 4000); }
   try{ const b = document.getElementById('bandeau-appli'); if(b) b.remove(); }catch(e){}
   const v = document.getElementById('voile'); if(!v) return;
   S.modal = 'rappel'; v.hidden = false;
@@ -10688,16 +10729,18 @@ document.addEventListener('click', ev=>{
         S.erreur = ''; S.util = {nom:f.nom.trim(), tel:tel, pin:'', connecte:true};
         S.niveauProfil = niveauBase();
         ecrireMemoire({ nom:f.nom.trim(), tel:tel, niveauProfil:S.niveauProfil });
+        const reprendreSwipe = !!(S.sw && S.sw.parcoursS);
         pister('ACCOUNT_CREATED', { niveau: S.niveau });
         noterParcoursCompte();
         ecrireReglage('compteLe', Date.now());
-        if(!estXX1() && !estE2()) setTimeout(() => invitationNotifsApresInscription(), 7000);
+        if(!estXX1() && !estE2() && S.parcours !== 'PSWEEP') setTimeout(() => invitationNotifsApresInscription(), 7000);
         swInviteFin('inscription');
         S.modal = null; chargerProgression();
         if(paiementObligatoire()){ chargerAbonnement(); S.choixFormule = S.choixFormule || 'annuelle'; return aller('abonnement'); }
         if(S.defi && S.defi.etat === 'connexion') ouvrirDefi(S.defi.id);
         else if(S.ecran === 'verrou' && S.testNote !== null){ if(estXX1() || estE2()) lancerRepriseX(); else aller('resultat'); }
         else if(S.ecran === 'verrou_d' && S.testNote !== null){ S.verrouDEtape = 2; aller('verrou_d'); }
+        else if(reprendreSwipe){ try{ swEcrire('vu', 1); }catch(e){} lancerSwipe(); }   /* Psweep : le Swipe continue sans repasser par l'écran d'entrée */
         else aller('aujourdhui');
       });
       return;
@@ -10731,6 +10774,7 @@ document.addEventListener('click', ev=>{
       if(base){ try{ await base.rpc('controle_connexion', { p_telephone: tel, p_reussie: true }); }catch(e){} }
       S.bloque = false;
       S.erreur = ''; S.util = { nom:'Candidat', tel:tel, pin:'', connecte:true };
+      const reprendreSwipe = !!(S.sw && S.sw.parcoursS);
       ecrireMemoire({ nom:'Candidat', tel:tel, niveau:S.niveau });
       swInviteFin('connexion');
       S.modal = null;
@@ -10739,6 +10783,7 @@ document.addEventListener('click', ev=>{
       if(S.defi && S.defi.etat === 'connexion') ouvrirDefi(S.defi.id);
       else if(S.ecran === 'verrou' && S.testNote !== null){ if(estXX1() || estE2()) lancerRepriseX(); else aller('resultat'); }
       else if(S.ecran === 'verrou_d' && S.testNote !== null){ S.verrouDEtape = 2; aller('verrou_d'); }
+      else if(reprendreSwipe){ try{ swEcrire('vu', 1); }catch(e){} lancerSwipe(); }   /* Psweep : le Swipe continue sans repasser par l'écran d'entrée */
       else aller('aujourdhui');
     })();
     return;
