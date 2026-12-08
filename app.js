@@ -2290,7 +2290,8 @@ async function ouvrirSessionObservation(){
     await base.from('sessions').insert({
       id: O.session, appareil: appareil(), navigateur: navigateur(), systeme: systeme(),
       version_app: VERSION_APP, langue: navigator.language, largeur: window.innerWidth,
-      premiere_visite: !document.referrer, source: window.__origine || origineVisite()
+      premiere_visite: !document.referrer, source: window.__origine || origineVisite(),
+      reseau: (navigator.connection && navigator.connection.effectiveType) || null
     });
   }catch(e){}
   pister(document.referrer ? 'USER_RETURNED' : 'USER_FIRST_VISIT');
@@ -2328,6 +2329,18 @@ async function viderFile(){
   }catch(e){}
 }
 
+/* Suivi du chargement : le temps « actif » ne compte que si la personne touche l'écran ; on mesure aussi
+   le temps réellement affiché et le délai avant le premier écran, pour savoir qui part sans avoir rien vu */
+O.visTotal = 0; O.vis0 = document.visibilityState === 'visible' ? Date.now() : 0;
+function suivreSession(){
+  if(!base || !O.session) return;
+  const vu = O.visTotal + (O.vis0 ? Date.now() - O.vis0 : 0);
+  try{ base.rpc('suivre_session', { p_id: O.session, p_visible: Math.round(vu / 1000), p_premier: O.premierEcranMs || null }).then(() => {}, () => {}); }catch(e){}
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'hidden'){ if(O.vis0){ O.visTotal += Date.now() - O.vis0; O.vis0 = 0; } suivreSession(); }
+  else O.vis0 = Date.now();
+});
 function fermerSession(){
   pister('SESSION_ENDED', { duree_active_s: Math.round(O.dureeActive/1000) });
   if(base && O.session){
@@ -2338,6 +2351,7 @@ function fermerSession(){
       }).then(()=>{}, ()=>{});
     }catch(e){}
   }
+  suivreSession();
   viderFile();
 }
 
@@ -10654,6 +10668,7 @@ function rendre(){
     const passe = Date.now() - O.entreeEcran;
     if(O.dernierEcran) pister('SCREEN_LEFT', { ecran: O.dernierEcran, duree_ms: passe });
     O.dernierEcran = S.ecran; O.entreeEcran = Date.now(); O.nbEcrans++;
+    if(!O.premierEcranMs){ O.premierEcranMs = Math.round(performance.now()); setTimeout(suivreSession, 1500); }
     profondeurVue = 0;
     pister('SCREEN_VIEWED');
   }
