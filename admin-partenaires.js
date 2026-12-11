@@ -58,8 +58,8 @@ async function liste(){
         <span></span>
       </div>
       <div class="deux-col" style="gap:10px">
-        <label>Commission abonnement Mois (F)<input id="pa-mois" type="number" min="0" step="50" value="200"></label>
-        <label>Commission abonnement Année (F)<input id="pa-an" type="number" min="0" step="50" value="1000"></label>
+        <label>Commission abonnement Mois (F)<input id="pa-mois" type="number" min="0" step="50" value="300"></label>
+        <label>Commission abonnement Année (F)<input id="pa-an" type="number" min="0" step="50" value="1250"></label>
       </div>
       <button class="cta" id="pa-creer" style="margin-top:6px">Créer le partenaire</button>
       <p id="pa-etat" class="sous" style="margin-top:8px"></p>
@@ -144,7 +144,7 @@ async function fiche(id){
 
     <div class="grille-tuiles" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0">
       ${[['Visiteurs via son lien', r.visiteurs], ['Inscrits', r.inscrits], ['Par le lien', r.via_lien], ['Par le code', r.via_code], ['Lien + code', r.via_les_deux], ['Actifs 3 jours et +', r.actifs3], ['Ont voulu payer', r.a_voulu_payer], ['Ont payé', r.payes], ['Paiements reçus', r.nb_paiements],
-         ['Commission en attente', F(r.commission_attente)], ['Validée, à verser', F(r.solde)], ['Déjà versé', F(r.verse)]].concat(r.bonus ? [['Dont bonus de paliers', F(r.bonus)]] : [])
+         ['Commission en attente', F(r.commission_attente)], ['Validée, à verser', F(r.solde)], ['Déjà versé', F(r.verse)]]
         .map(([t, v]) => `<div class="carte" style="margin:0"><div class="sous" style="margin:0 0 4px">${t}</div><b style="font-size:21px">${typeof v === 'number' ? num(v) : v}</b></div>`).join('')}
     </div>
 

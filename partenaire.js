@@ -253,16 +253,11 @@ function sectionSemaines(d){
     ${meilleure.inscrits + meilleure.paiements > 0 ? `<p class="petit" style="margin:8px 0 0">Votre meilleure semaine : celle du ${E(jour(meilleure.debut))} (${nb(meilleure.inscrits)} inscrit${meilleure.inscrits > 1 ? 's' : ''}, ${nb(meilleure.paiements)} paiement${meilleure.paiements > 1 ? 's' : ''}).</p>` : ''}`;
 }
 
-function sectionPaliers(d){
-  const r = d.resume, p = d.paliers || [];
-  const suivant = p.find(x => !x.atteint);
+function sectionClassement(d){
   const cl = d.classement || {};
-  return `<div class="carte">
-    ${cl.sur >= 2 ? `<p style="margin:0 0 10px"><b>Classement :</b> vous êtes n° ${nb(cl.rang)} sur ${nb(cl.sur)} partenaires, selon le nombre de personnes qui ont payé.</p>` : ''}
-    ${p.map(x => `<div class="palier ${x.atteint ? 'ok' : ''}"><span class="coche">${x.atteint ? '✓' : ''}</span><div><b>${E(x.titre)}</b><div class="petit">${nb(x.seuil)} personnes ayant payé · bonus de ${F(x.bonus)}</div></div></div>`).join('')}
-    ${suivant ? `<div class="progres"><i style="width:${Math.min(100, Math.round(100 * r.payes / suivant.seuil))}%"></i></div>
-      <p class="petit" style="margin:6px 0 0">${nb(r.payes)} sur ${nb(suivant.seuil)} : plus que ${nb(suivant.seuil - r.payes)} pour le prochain bonus de ${F(suivant.bonus)}.</p>` : '<p class="petit" style="margin:8px 0 0">Tous les paliers sont atteints. Merci pour votre engagement.</p>'}
-  </div>`;
+  if(!(cl.sur >= 2)) return '';
+  return `<h2>Votre classement</h2>
+    <div class="carte"><p style="margin:0">Vous êtes n° ${nb(cl.rang)} sur ${nb(cl.sur)} partenaires, selon le nombre de personnes qui ont payé.</p></div>`;
 }
 
 function dessiner(){
@@ -340,13 +335,12 @@ function dessiner(){
       <div class="tuile"><b>${F(r.solde)}</b><span>validées, à vous verser</span></div>
       <div class="tuile"><b>${F(r.verse)}</b><span>déjà versées</span></div>
     </div>
-    <p class="petit" style="margin:8px 0 0">Total généré depuis le début : <b>${F(total)}</b>${r.bonus ? ` (dont ${F(r.bonus)} de bonus de paliers)` : ''}.</p>
+    <p class="petit" style="margin:8px 0 0">Total généré depuis le début : <b>${F(total)}</b>.</p>
     ${(d.paiements || []).length ? `<details class="plie"><summary>Historique de vos commissions (${nb((d.paiements || []).length)})</summary>
       <table><thead><tr><th>Date</th><th>Personne</th><th>Abonnement</th><th class="n">Commission</th></tr></thead><tbody>
       ${d.paiements.slice(0, 40).map(p => `<tr><td>${E(jour(p.paye_le))}</td><td>${E(p.nom)}</td><td>${E(NOM_FORMULE[p.formule] || '')}</td><td class="n"><b>${F(p.commission)}</b><br><span class="petit">${p.commission_etat === 'validee' ? 'validée' : 'en validation'}</span></td></tr>`).join('')}</tbody></table></details>` : ''}
 
-    <h2>Vos paliers de bonus</h2>
-    ${sectionPaliers(d)}
+    ${sectionClassement(d)}
 
     <h2>Votre meilleure période</h2>
     <div class="carte">${sectionSemaines(d)}</div>
