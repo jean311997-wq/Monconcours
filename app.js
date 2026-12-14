@@ -2158,7 +2158,7 @@ function brancherBase(){
   if(base) return;
   try{
     if(typeof supabase === 'undefined' || !supabase.createClient) return;
-    /* Une panne du service de connexion (erreur 5xx, réseau coupé) ne doit jamais
+    /* Une panne du service de connexion (erreur 5xx, quota du serveur épuisé 402, réseau coupé) ne doit jamais
        effacer la session gardée sur le téléphone : elle reste valide côté serveur
        et reprend dès que le service revient. Seules une déconnexion voulue et une
        session réellement refusée par le serveur l'effacent. */
@@ -2168,8 +2168,8 @@ function brancherBase(){
     const fetchSurveille = async (url, opts) => {
       try{
         const r = await fetch(url, opts);
-        if(surAuth(url) && r.status >= 500) S.authPanneJusqua = Date.now() + 120000;
-        if(!surAuth(url)) signaler(r.status < 500);
+        if(surAuth(url) && (r.status >= 500 || r.status === 402)) S.authPanneJusqua = Date.now() + 120000;
+        if(!surAuth(url)) signaler(r.status < 500 && r.status !== 402);
         return r;
       }catch(e){
         if(surAuth(url)) S.authPanneJusqua = Date.now() + 120000;
