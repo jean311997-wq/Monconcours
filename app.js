@@ -2167,6 +2167,7 @@ function brancherBase(){
     const signaler = ok => { try{ if(window.mcPanne) window.mcPanne(ok); }catch(e){} };
     const fetchSurveille = async (url, opts) => {
       try{
+        window.mcAppels = (window.mcAppels || 0) + 1;
         const r = await fetch(url, opts);
         if(surAuth(url) && (r.status >= 500 || r.status === 402)) S.authPanneJusqua = Date.now() + 120000;
         if(!surAuth(url)) signaler(r.status < 500 && r.status !== 402);
@@ -2335,7 +2336,8 @@ O.visTotal = 0; O.vis0 = document.visibilityState === 'visible' ? Date.now() : 0
 function suivreSession(){
   if(!base || !O.session) return;
   const vu = O.visTotal + (O.vis0 ? Date.now() - O.vis0 : 0);
-  try{ base.rpc('suivre_session', { p_id: O.session, p_visible: Math.round(vu / 1000), p_premier: O.premierEcranMs || null }).then(() => {}, () => {}); }catch(e){}
+  const nApp = (window.mcAppels || 0) - (O.appelsEnvoyes || 0); O.appelsEnvoyes = (O.appelsEnvoyes || 0) + nApp;
+  try{ base.rpc('suivre_session', { p_id: O.session, p_visible: Math.round(vu / 1000), p_premier: O.premierEcranMs || null, p_appels: nApp }).then(() => {}, () => {}); }catch(e){}
 }
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState === 'hidden'){ if(O.vis0){ O.visTotal += Date.now() - O.vis0; O.vis0 = 0; } suivreSession(); }

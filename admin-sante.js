@@ -101,10 +101,62 @@ async function mesurer(){
 
 function demarrer(){
   mesurer();
+  setTimeout(quota, 1500);
   if(minuteur) clearInterval(minuteur);
   minuteur = setInterval(mesurer, 60000);
   document.addEventListener('visibilitychange', () => { if(!document.hidden) mesurer(); });
 }
+
+
+/* ---- Quota de trafic du mois (estimation, recalée sur le chiffre réel de Supabase) ---- */
+function carteQuota(){
+  let c = document.getElementById('carte-quota');
+  if(c) return c;
+  const ref = document.getElementById('carte-sante');
+  if(!ref || !ref.parentNode) return null;
+  c = document.createElement('div');
+  c.id = 'carte-quota';
+  c.style.cssText = 'margin:8px 14px 0;padding:10px 14px;border-radius:12px;border:1px solid var(--trait);background:var(--ardoise);color:var(--craie);font-size:13px;line-height:1.45';
+  ref.parentNode.insertBefore(c, ref.nextSibling);
+  return c;
+}
+const fmtGo = x => (Math.round(x * 100) / 100).toLocaleString('fr-FR') + ' Go';
+async function quota(){
+  const X = window.ADMIN;
+  if(!X || !X.db || document.hidden) return;
+  const c = carteQuota(); if(!c) return;
+  let d = null;
+  try{ const r = await X.db.rpc('admin_quota'); d = r.data; }catch(e){}
+  if(!d || !d.ok){ c.innerHTML = '<b>Trafic du mois</b> · mesure indisponible pour l\'instant.'; return; }
+  const pct = Math.min(100, Math.round(100 * d.mois_go / d.limite_go));
+  const couleur = pct >= 100 ? '#c0392b' : pct >= 80 ? '#c0392b' : pct >= 60 ? '#c77d00' : '#1f8a4c';
+  const age = d.reel_le ? Math.floor((Date.now() - Date.parse(d.reel_le)) / 86400000) : null;
+  const rappel = age == null || age >= 7 ? ' <b style="color:#c77d00">Actualise le chiffre réel cette semaine.</b>' : '';
+  const fin = new Date(d.fin_cycle).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  c.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline">
+      <b style="color:${couleur};font-size:15px">Trafic du mois : ${fmtGo(d.mois_go)} sur ${d.limite_go} Go (${pct} %)</b>
+      <span>Cette semaine : <b>${fmtGo(d.semaine_go)}</b> · le compteur repart le ${fin}</span>
+    </div>
+    <div style="height:8px;border-radius:6px;background:var(--trait);margin:8px 0;overflow:hidden"><div style="width:${pct}%;height:100%;background:${couleur}"></div></div>
+    <div style="font-size:12px;color:var(--craie2)">Estimation : appels comptés par l'application × taille moyenne, recalée sur le dernier chiffre réel (${d.reel_go != null ? fmtGo(d.reel_go) : 'aucun'}${age != null ? ', il y a ' + age + ' j' : ''}). Le chiffre exact est dans Supabase, Usage.${rappel}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;font-size:12px">
+      <label>Chiffre réel (Go) <input id="qt-reel" type="number" step="0.01" min="0" style="width:80px"></label>
+      <label>Limite (Go) <input id="qt-lim" type="number" step="1" min="1" value="${d.limite_go}" style="width:70px"></label>
+      <button id="qt-ok" class="bouton" type="button">Actualiser</button><span id="qt-msg"></span>
+    </div>`;
+  const ok = document.getElementById('qt-ok');
+  if(ok) ok.onclick = async () => {
+    const v = parseFloat(String(document.getElementById('qt-reel').value).replace(',', '.'));
+    const l = parseFloat(document.getElementById('qt-lim').value);
+    const msg = document.getElementById('qt-msg');
+    if(!(v >= 0)){ msg.textContent = 'Chiffre invalide'; return; }
+    const r = await X.db.rpc('admin_quota_actualiser', { p_reel_go: v, p_limite_go: l > 0 ? l : null });
+    if(r.error){ msg.textContent = 'Réservé à l\'administrateur'; return; }
+    quota();
+  };
+}
+setInterval(quota, 600000);
 
 /* attendre que l'administration soit connectée */
 let essais = 0;
