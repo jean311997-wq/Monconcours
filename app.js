@@ -4277,6 +4277,8 @@ async function htmlVersPdf(html){
       coupes.push([debut, fin]); debut = fin;
     }
     const total = coupes.length;
+    /* Au-delà de 45 pages, un téléphone modeste n'arrive pas au bout : on montre le document dans l'application */
+    if(total > 45) throw new Error('trop-long');
     /* Le document n'est plus dessiné d'un seul bloc : un téléphone refuse un canvas trop haut
        (16 000 px environ, moins sur les petits appareils) et le PDF sortait alors vide.
        On dessine par bandes de 3 pages au plus, puis on découpe chaque page dans sa bande. */
@@ -4398,7 +4400,10 @@ async function sortirDocument(titre, fabrique){
     pister('DOCUMENT_ECHEC', { titre: titre.slice(0, 40), message: String((e && e.message) || e).slice(0, 80) });
     masquerToast();
     /* on montre au moins le document dans l'application */
-    if(typeof lireDocument === 'function'){ toast('Le PDF n\'a pas pu être préparé sur ce téléphone. Voici le document à lire ici.', 6000); return lireDocument(titre, html, S.ecran); }
+    if(typeof lireDocument === 'function'){
+      toast(e && e.message === 'trop-long' ? 'Document trop long pour un PDF sur téléphone. Il s\'affiche ici en entier.' : 'Le PDF n\'a pas pu être préparé sur ce téléphone. Voici le document à lire ici.', 6000);
+      return lireDocument(titre, html, S.ecran);
+    }
     /* sans réseau pour les outils PDF : la page imprimable, comme avant */
     const f = window.open('', '_blank');
     if(!f){ toast('Le document n\'a pas pu être préparé. Réessayez avec une meilleure connexion.'); return; }
@@ -10341,12 +10346,15 @@ function lireCahier(){
   lireDocument('Mon cahier d\'erreurs', htmlCahier(), 'cahier', exporterCahier);
 }
 function htmlCahier(){
-  const list = S.cahier.filter(e => e.suite < 3);
+  /* 150 au plus (les plus ratées d'abord) : certains ont 900 erreurs, soit plus de 100 pages, trop pour un téléphone */
+  const tout = S.cahier.filter(e => e.suite < 3);
+  const list = tout.length > 150 ? tout.slice().sort((a, b) => (b.rate || 0) - (a.rate || 0)).slice(0, 150) : tout;
   return docComplet('Mon cahier d\'erreurs',
     '.e{break-inside:avoid;border-bottom:1px solid #ccc;padding:9px 0;font-size:13px}' +
     '.m{font:11px Helvetica,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#666}.b{color:#0E7A54;font-weight:bold}.n{font-style:italic;color:#444}',
     docEntete() +
     '<p class="doc-titre">Cahier d\'erreurs</p><p class="doc-st">' + E(S.util.nom || '') + ' · ' + list.length + ' erreur' + (list.length > 1 ? 's' : '') + ' non traitée' + (list.length > 1 ? 's' : '') + ' · ' + new Date().toLocaleDateString('fr-FR') + '</p>' +
+    (tout.length > list.length ? '<p class="doc-st">Les ' + list.length + ' erreurs les plus ratées sur ' + tout.length + '. Le cahier complet est dans l\'application, rubrique « Mes erreurs ».</p>' : '') +
     list.map((e, i) => '<div class="e"><div class="m">' + E(e.matiere || '') + ' · ratée ' + e.rate + ' fois</div><b>' + (i + 1) + '.</b> ' + E(e.q) +
       '<br>Bonne réponse : <span class="b">' + E(e.bon) + '</span>' + (e.note ? '<br>' + E(e.note) : '') +
       (e.notePerso ? '<br><span class="n">Ma note : ' + E(e.notePerso) + '</span>' : '') + '</div>').join('') +
