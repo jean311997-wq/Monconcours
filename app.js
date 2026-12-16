@@ -1566,6 +1566,7 @@ function ouvrirNotif(n){
   const v = document.getElementById('voile'); if(v){ v.hidden = true; v.innerHTML = ''; } S.modal = null;
   const [genre, id] = String(n.lien || '').split(':');
   if(genre === 'copie' && id) return feuilleArchive(id);
+  if(genre === 'telecharger' && id) return ouvrirTelechargement(id);
   if(genre === 'epreuve' && id){
     if(S.epreuve && S.epreuve.id === id && salleOuverte(S.epreuve) && S.util.connecte) return entrerEnSalle(id, 'notification');
     if(S.epreuve && S.epreuve.id === id && S.epreuve.etat !== 'terminee') return aller('aujourdhui');
@@ -9082,6 +9083,47 @@ async function lienCorrection(id, pdf){
   if(!pdf) return;
   if(S.corrNat && S.corrNat.ok && S.corrNat.publie) resultatsPdf();
 }
+/* Lien « telecharger » (notification) : ouvre une fenêtre avec le bouton qui télécharge.
+   Le toucher du candidat est nécessaire pour que le téléphone accepte d'enregistrer le fichier.
+   v = 'compositions' | 'cahier' | identifiant d'une composition nationale (sa correction) */
+function fenetreDocument(titre, texte, boutons){
+  document.getElementById('invitation')?.remove();
+  const z = document.createElement('div');
+  z.id = 'invitation'; z.setAttribute('role', 'dialog'); z.setAttribute('aria-modal', 'true'); z.setAttribute('aria-label', titre);
+  z.innerHTML = '<div class="inv-carte"><div class="inv-ic">' + ico('telecharger', 26) + '</div><h2>' + E(titre) + '</h2><p>' + E(texte) + '</p>' +
+    boutons.map((b, i) => '<button type="button" class="cta' + (i ? ' creux' : '') + '" style="margin-top:8px" data-doc-b="' + i + '">' + ico('telecharger', 16) + ' ' + E(b[0]) + '</button>').join('') +
+    '<button type="button" class="lien-mini" data-doc-fermer style="margin-top:10px">Plus tard</button></div>';
+  document.body.appendChild(z);
+  z.querySelector('[data-doc-fermer]').onclick = () => z.remove();
+  z.querySelectorAll('[data-doc-b]').forEach(btn => btn.onclick = () => {
+    z.remove(); pister('LIEN_TELECHARGER_CLIC', { choix: boutons[+btn.dataset.docB][0].slice(0, 40) });
+    try{ boutons[+btn.dataset.docB][1](); }catch(e){}
+  });
+}
+async function ouvrirTelechargement(v){
+  v = String(v || '');
+  pister('LIEN_TELECHARGER', { v: v.slice(0, 40) });
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  for(let i = 0; i < 60 && !(base && S.util && S.util.connecte); i++) await pause(250);
+  if(/^[0-9a-f-]{36}$/i.test(v)){
+    S.corrNat = { id:v, charge:false }; S.classementEp = null; aller('correctionnat');
+    await lienCorrection(v, false);
+    if(!(S.corrNat && S.corrNat.ok && S.corrNat.publie)){ toast('La correction n\'a pas pu être chargée. Réessayez avec une meilleure connexion.', 6000); return; }
+    return fenetreDocument('Votre correction est prête', 'Le téléchargement est réparé. Touchez le bouton pour enregistrer la correction en PDF.', [['Télécharger la correction', resultatsPdf]]);
+  }
+  if(!(S.util && S.util.connecte)){ toast('Connectez-vous, puis touchez de nouveau la notification.', 6000); return; }
+  if(v === 'cahier'){
+    if(!S.cahier.length || S.cahierSale){ S.cahierSale = false; await chargerCahier(); }
+    return fenetreDocument('Votre cahier d\'erreurs est prêt', 'Le téléchargement est réparé. Touchez le bouton pour enregistrer votre cahier en PDF.', [['Télécharger mon cahier d\'erreurs', exporterCahier]]);
+  }
+  if(!S.journee) await chargerJournee();
+  for(let i = 0; i < 40 && !S.journee; i++) await pause(250);
+  const cs = ((S.journee && S.journee.compositions) || []).filter(c => c.sur > 0 && !c.collective);
+  if(!cs.length){ toast('Aucune composition corrigée à télécharger pour le moment.', 5000); return; }
+  const b = [['Ma dernière composition corrigée', () => feuilleArchive(cs[0].id)]];
+  if(cs.length > 1) b.push(['Toutes mes compositions (' + cs.length + ')', toutesCompositions]);
+  fenetreDocument('Vos compositions corrigées sont prêtes', 'Le téléchargement est réparé. Les longs documents se téléchargent maintenant en plusieurs parties.', b);
+}
 function ouvrirLienDirect(){
   window.__origine = origineVisite();
   let p = new URLSearchParams(location.search);
@@ -9107,6 +9149,7 @@ function ouvrirLienDirect(){
   }
   else if(/^[0-9a-f-]{36}$/i.test(p.get('epreuve') || '')){ cible = 'gagnants'; S.lienEpreuve = p.get('epreuve'); S.classementEp = null; S.lienSalle = p.get('epreuve'); }
   else if(/^[0-9a-f-]{36}$/i.test(p.get('defi') || '')){ cible = 'defi'; S.lienDefi = p.get('defi'); S.defi = { etat:'chargement', id:p.get('defi') }; }
+  else if(/^([0-9a-f-]{36}|compositions|cahier)$/i.test(p.get('telecharger') || '')){ const v = p.get('telecharger'); setTimeout(() => ouvrirTelechargement(v), 1200); }
   else if(/^[0-9a-f-]{36}$/i.test(p.get('copie') || '')){ const id = p.get('copie'); setTimeout(() => feuilleArchive(id), 1500); }
   else if(p.get('reprendre') === 'cours' || p.get('reprendre') === 'qcm') cible = repriseCible(p.get('reprendre'));
   else if(p.get('fautes')){ setTimeout(lancerFautes, 1200); }
