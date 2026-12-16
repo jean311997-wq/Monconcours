@@ -587,9 +587,9 @@ function aller(e){
     try{ history.pushState({ ecran:e }, ''); }catch(err){}
   }
   /* on rafraîchit en arrière-plan, au plus toutes les 20 secondes : l'écran s'affiche d'abord avec ce qu'on a */
-  if(e === 'aujourdhui' && pasTropSouvent('accueil', 20000)){ chargerJournee(); chargerEpreuve(); chargerDetails(); }
+  if(e === 'aujourdhui' && nivService() < 3 && pasTropSouvent('accueil', 20000)){ chargerJournee(); chargerEpreuve(); chargerDetails(); }
   if((e === 'compte' || e === 'parcours') && pasTropSouvent('compte', 20000)){ chargerJournee(); chargerRappel(); chargerDetails(); chargerProgression(); chargerPlan(); chargerCommInfo(); }
-  if(e === 'cahier' && pasTropSouvent('cahier', 20000)){ chargerDetails(); chargerCahier(); }
+  if(e === 'cahier' && (S.cahierSale || pasTropSouvent('cahier', 20000))){ S.cahierSale = false; chargerDetails(); chargerCahier(); }
   if(['copie','gagnants','cahier','revisions','defi'].includes(e)) prechargerOutilsPdf();
   if(e === 'notion' && S.notion && S.notion.jour !== new Date().toDateString()) S.notion = null;
   if(e === 'top') chargerTop();
@@ -1148,9 +1148,20 @@ async function chargerQuestions(force){
   if(memo && memo.length){ S.banque = memo; S.banqueEtat = 'pret'; if(['revisions','qcm'].includes(S.ecran)) rendre(); }
   else S.banqueEtat = 'chargement';
   try{
+    /* La banque reste sur le téléphone : on ne la retélécharge que si elle a changé en base. */
+    await etatOuAttente(4000);
+    const vq = S.service && S.service.vq;
+    if(!force && memo && memo.length && vq && memoLire('banque-v-' + niv) === vq){
+      chargerProgressionMatieres();
+      if(['revisions','qcm'].includes(S.ecran)) rendre();
+      return;
+    }
+    let data = null;
+    if(vq){ try{ data = await viaCdn('/api/contenu?quoi=banque&niveau=' + encodeURIComponent(niv) + '&v=' + vq, 20000); }catch(e){ data = null; } }
+    if(!Array.isArray(data) || !data.length){
     /* par pages de 1000 : la base en renvoie 1000 au plus d'un coup, et les dernières matières ajoutées
        (psychotechnique) restaient dehors dès que le niveau dépassait 1000 questions. */
-    let data = [];
+    data = [];
     for(let a = 0; a < 8000; a += 1000){
       const { data: page, error } = await base.from('questions')
         .select('id, enonce, niveau, difficulte, matiere_id, matieres(nom, ordre, niveaux), question_options(position, texte)')
@@ -1161,6 +1172,7 @@ async function chargerQuestions(force){
       if(error) throw error;
       data = data.concat(page || []);
       if(!page || page.length < 1000) break;
+    }
     }
     const parMatiere = {};
     (data || []).forEach(q => {
@@ -1189,6 +1201,7 @@ async function chargerQuestions(force){
     S.banque = Object.values(parMatiere).sort((x,y) => x.ordre - y.ordre);
     S.banqueEtat = 'pret';
     memoEcrire('banque-' + niv, S.banque);
+    if(vq) memoEcrire('banque-v-' + niv, vq);
   }catch(e){
     if(S.banqueEtat !== 'pret') S.banqueEtat = 'erreur';
   }
@@ -1218,11 +1231,13 @@ const banqueDe = nom => (S.banque || []).find(m => m.nom === nom);
 function prechargerSuite(){
   if(!base) return;
   const lent = navigator.connection && (navigator.connection.saveData || /(^|-)2g$/.test(navigator.connection.effectiveType || ''));
-  if(!S.qdj) chargerQdj();
+  const nS = nivService();
+  if(nS >= 3){ if(!lent && !memoLire('banque-' + niveauBase())) chargerQuestions(); return; }
+  if(!S.qdj && nS < 2) chargerQdj();
   if(S.epreuve && S.epreuve.etat === 'terminee') chargerClassement(S.epreuve.id);
-  if(S.util.connecte){
+  if(S.util.connecte && nS < 2){
     chargerTop();
-    if(!S.filPret) base.rpc('fil_pour_toi', { p_niveau: niveauCand(), p_nombre: 10 }).then(({ data }) => { if(Array.isArray(data) && data.length) S.filPret = { liste:data, t:Date.now() }; }, () => {});
+    if(!S.filPret && nS === 0) base.rpc('fil_pour_toi', { p_niveau: niveauCand(), p_nombre: 10 }).then(({ data }) => { if(Array.isArray(data) && data.length) S.filPret = { liste:data, t:Date.now() }; }, () => {});
     if(!S.rappel) chargerRappel();
   }
   if(!lent && !memoLire('banque-' + niveauBase())) chargerQuestions();
@@ -1235,6 +1250,7 @@ function prechargerSuite(){
 const NOTIFS_FENETRE = ['annonce_plein', 'annonce_popup', 'reponse_admin_plein'];
 async function chargerNotifications(){
   if(!base) return;
+  S.notifT = Date.now();
   try{
     const uid = await utilisateurCourant();
     if(!uid) return;
@@ -1264,7 +1280,12 @@ async function chargerNotifications(){
     }
   }catch(e){}
 }
-setInterval(() => { if(document.visibilityState === 'visible' && S.util.connecte && !enComposition()) chargerNotifications(); }, 60000);
+setInterval(() => {
+  if(document.visibilityState !== 'visible' || !S.util.connecte || enComposition()) return;
+  const n = nivService(); if(n >= 2) return;
+  if(Date.now() - (S.notifT || 0) < (n === 1 ? 600000 : 180000)) return;
+  chargerNotifications();
+}, 60000);
 function sonNotif(){
   const a = ctx(); if(!a) return;
   const t = a.currentTime;
@@ -2152,6 +2173,46 @@ const BASE_CLE = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsI
 
 let base = null;
 
+/* =====================================================================
+   TRAFIC — état du service et données communes servies par Vercel
+   Le quota de trafic de Supabase est limité : les données identiques
+   pour tous (questions, cours, actualités) passent par le cache de
+   Vercel et restent sur le téléphone tant qu'elles n'ont pas changé.
+   Niveaux : normal, economie (60 %), reserve (80 %), survie (90 %).
+   ===================================================================== */
+function nivService(){ return ({ normal:0, economie:1, reserve:2, survie:3 })[(S.service && S.service.niveau) || 'normal'] || 0; }
+S.service = memoLire('service') || null;
+var etatEnCours = null;
+async function viaCdn(url, ms){
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const t = setTimeout(() => { try{ ctl && ctl.abort(); }catch(e){} }, ms || 8000);
+  try{
+    const r = await fetch(url, ctl ? { signal: ctl.signal } : {});
+    if(!r.ok) throw new Error('cdn ' + r.status);
+    return await r.json();
+  }finally{ clearTimeout(t); }
+}
+function chargerEtat(force){
+  if(!force && S.service && S.serviceT && Date.now() - S.serviceT < 300000) return Promise.resolve(S.service);
+  if(etatEnCours) return etatEnCours;
+  etatEnCours = (async () => {
+    let e = null;
+    try{ e = await viaCdn('/api/contenu?quoi=etat', 5000); }catch(err){}
+    if((!e || !e.niveau) && base){ try{ const r = await base.rpc('etat_service'); e = r.data; }catch(err){} }
+    if(e && e.niveau){
+      const avant = S.service && S.service.niveau;
+      S.service = e; S.serviceT = Date.now(); memoEcrire('service', e);
+      if(avant && avant !== e.niveau) try{ rendre(); }catch(err){}
+    }
+    etatEnCours = null;
+    return S.service;
+  })();
+  return etatEnCours;
+}
+/* attendre l'état au plus quelques secondes : sans réponse, on garde ce qu'on a */
+function etatOuAttente(ms){ return Promise.race([chargerEtat(), new Promise(r => setTimeout(r, ms || 4000))]); }
+setInterval(() => { if(!document.hidden) chargerEtat(true); }, 10 * 60000);
+
 /* La base arrive après le premier affichage : l'application est
    utilisable immédiatement, sans attendre le réseau. */
 function brancherBase(){
@@ -2169,6 +2230,13 @@ function brancherBase(){
       try{
         window.mcAppels = (window.mcAppels || 0) + 1;
         const r = await fetch(url, opts);
+        /* poids réel de la réponse (en-têtes compris, environ 400 octets) pour le compteur de trafic */
+        try{
+          window.mcMesures = (window.mcMesures || 0) + 1;
+          const cl = +(r.headers.get('content-length') || 0);
+          if(cl > 0 || r.status === 204 || r.status === 304 || !r.body) window.mcOctets = (window.mcOctets || 0) + cl + 400;
+          else r.clone().arrayBuffer().then(b => { window.mcOctets = (window.mcOctets || 0) + b.byteLength + 400; }, () => {});
+        }catch(e){}
         if(surAuth(url) && (r.status >= 500 || r.status === 402)) S.authPanneJusqua = Date.now() + 120000;
         if(!surAuth(url)) signaler(r.status < 500 && r.status !== 402);
         return r;
@@ -2300,6 +2368,7 @@ async function ouvrirSessionObservation(){
 }
 
 function pister(nom, meta, element){
+  if(nivService() >= 1 && !/SESSION|PAY|PAIE|SUBSCRIPTION|ABONN|ERROR|ERREUR|SIGN|INSCRI/.test(nom)) return;
   const maintenant = Date.now();
   const delta = maintenant - O.dernierTemps;
   O.dernierTemps = maintenant;
@@ -2337,8 +2406,12 @@ function suivreSession(){
   if(!base || !O.session) return;
   const vu = O.visTotal + (O.vis0 ? Date.now() - O.vis0 : 0);
   const nApp = (window.mcAppels || 0) - (O.appelsEnvoyes || 0); O.appelsEnvoyes = (O.appelsEnvoyes || 0) + nApp;
-  try{ base.rpc('suivre_session', { p_id: O.session, p_visible: Math.round(vu / 1000), p_premier: O.premierEcranMs || null, p_appels: nApp }).then(() => {}, () => {}); }catch(e){}
+  const nOct = Math.round((window.mcOctets || 0) - (O.octetsEnvoyes || 0)); O.octetsEnvoyes = (O.octetsEnvoyes || 0) + nOct;
+  const nMes = (window.mcMesures || 0) - (O.mesuresEnvoyees || 0); O.mesuresEnvoyees = (O.mesuresEnvoyees || 0) + nMes;
+  try{ base.rpc('suivre_session', { p_id: O.session, p_visible: Math.round(vu / 1000), p_premier: O.premierEcranMs || null, p_appels: nApp, p_octets: nOct, p_mesures: nMes }).then(() => {}, () => {}); }catch(e){}
 }
+/* le compteur part aussi toutes les 15 minutes pour ceux qui gardent l'application ouverte */
+setInterval(() => { if(!document.hidden && base && O.session) suivreSession(); }, 15 * 60000);
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState === 'hidden'){ if(O.vis0){ O.visTotal += Date.now() - O.vis0; O.vis0 = 0; } suivreSession(); }
   else O.vis0 = Date.now();
@@ -2623,15 +2696,25 @@ async function cloturerComposition(){
 async function chargerActualites(){
   if(!base) return;
   try{
-    const { data, error } = await base
-      .from('actualites')
-      .select('titre, contenu, categorie, source, pourquoi, verifiee, publie_le')
-      .eq('statut', 'publie')
-      .lte('publie_le', new Date().toISOString())
-      .order('publie_le', { ascending: false })
-      .limit(40);
-
-    if(error) throw error;
+    /* les actualités restent sur le téléphone tant qu'aucun article n'a été publié */
+    await etatOuAttente(4000);
+    const va = S.service && S.service.va;
+    const brut = memoLire('actu-brut');
+    let data = (va && brut && brut.v === va) ? brut.d : null;
+    if(!data && va){ try{ const c = await viaCdn('/api/contenu?quoi=actualites&v=' + va, 10000); if(Array.isArray(c)) data = c; }catch(e){} }
+    if(!data && nivService() >= 2 && brut && brut.d) data = brut.d;   // mode réserve : on garde ce qu'on a
+    if(!data){
+      const r = await base
+        .from('actualites')
+        .select('titre, contenu, categorie, source, pourquoi, verifiee, publie_le')
+        .eq('statut', 'publie')
+        .lte('publie_le', new Date().toISOString())
+        .order('publie_le', { ascending: false })
+        .limit(40);
+      if(r.error) throw r.error;
+      data = r.data;
+    }
+    if(va && data) memoEcrire('actu-brut', { v: va, d: data });
     if(!data || !data.length){ S.actuChargee = true; if(['aujourdhui','actualite'].includes(S.ecran)) rendre(); return; }
 
     const fraiches = data.map(a => ({
@@ -2803,7 +2886,7 @@ function blocProgres(){
 
 /* « N candidats révisent en ce moment » : chiffre réel, calculé sur les réponses des 10 dernières minutes */
 async function chargerEnLigne(){
-  if(!base || S.enLigneCharge) return;
+  if(!base || S.enLigneCharge || nivService() >= 1) return;
   S.enLigneCharge = true;
   try{
     const { data } = await base.rpc('candidats_en_ligne');
@@ -4742,12 +4825,22 @@ function ecranLecture(){
 function sansAccent(n){ return String(n || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); }
 /* Les cours d'un niveau, tels que l'écran les lit. Un cours sans niveau est commun aux trois classes. */
 async function lireRessourcesNiveau(niveau){
-  const { data, error } = await base.from('ressources')
-    .select('id, titre, texte, type_ressource, theme, niveau, fichier_chemin, nom_fichier, taille_octets, matieres(nom, ordre, tous_niveaux, niveaux)')
-    .eq('statut','publie')
-    .or('niveau.eq.' + niveau + ',niveau.is.null')
-    .limit(300);
-  if(error) throw error;
+  /* les cours restent sur le téléphone tant qu'ils n'ont pas changé en base */
+  await etatOuAttente(4000);
+  const vr = S.service && S.service.vr;
+  const brut = memoLire('ressources-brut-' + niveau);
+  let data = (vr && brut && brut.v === vr) ? brut.d : null;
+  if(!data && vr){ try{ const c = await viaCdn('/api/contenu?quoi=ressources&niveau=' + encodeURIComponent(niveau) + '&v=' + vr, 15000); if(Array.isArray(c)) data = c; }catch(e){} }
+  if(!data){
+    const r = await base.from('ressources')
+      .select('id, titre, texte, type_ressource, theme, niveau, fichier_chemin, nom_fichier, taille_octets, matieres(nom, ordre, tous_niveaux, niveaux)')
+      .eq('statut','publie')
+      .or('niveau.eq.' + niveau + ',niveau.is.null')
+      .limit(300);
+    if(r.error) throw r.error;
+    data = r.data || [];
+  }
+  if(vr) memoEcrire('ressources-brut-' + niveau, { v: vr, d: data });
   return (data || [])
     .filter(r => !(r.matieres && r.matieres.niveaux && !r.matieres.niveaux.includes(niveau)))
     .map(r => ({ ...r,
@@ -4919,7 +5012,7 @@ async function repondreQcm(i){
     if(r.correcte){ S.qcmJustes++; S.qcmSerie++; sonJuste(); } else { S.qcmSerie = 0; sonFaux(); }
     compterReponse();
     pister('QUESTION_ANSWERED', { juste: !!r.correcte });
-    chargerCahier();
+    S.cahierSale = true;   // le cahier se recharge à son ouverture, pas après chaque réponse
     /* une question corrigée ne revient pas : au retour, on reprend à la suivante */
     if(S.matiere === m.nom){
       S.qcmPos = Object.assign({}, S.qcmPos, { [m.nom]: S.qcmIdx + 1 });
@@ -6186,7 +6279,7 @@ async function chargerEpreuve(){
   }catch(e){}
 }
 async function chargerDirect(){
-  if(!base) return;
+  if(!base || nivService() >= 1) return;
   try{
     const { data } = await base.rpc('activite_en_direct');
     if(data){ S.direct = data; if(S.ecran === 'aujourdhui') rendre(); }
@@ -6195,7 +6288,10 @@ async function chargerDirect(){
 /* l'accueil se tient à jour tant qu'il est ouvert */
 setInterval(() => {
   if(document.visibilityState !== 'visible' || S.ecran !== 'aujourdhui') return;
-  chargerEpreuve(); chargerDirect();
+  const n = nivService();
+  if(Date.now() - (S.accueilT || 0) < [120000, 300000, 600000, 600000][n]) return;
+  S.accueilT = Date.now();
+  chargerEpreuve(); if(n === 0) chargerDirect();
 }, 60000);
 
 /* Une réponse corrigée de plus : on avance le compteur du jour sans
@@ -8868,7 +8964,7 @@ function blocMesCompositions(){
 /* « S'entraîner sur vos 10 dernières fautes » : on rouvre le cahier sur la première à reprendre */
 async function lancerFautes(){
   if(!S.util.connecte){ S.modal = 'connexion'; S.erreur = ''; return surcouche(); }
-  if(!S.cahier.length) await chargerCahier();
+  if(!S.cahier.length || S.cahierSale){ S.cahierSale = false; await chargerCahier(); }
   const liste = aReprendre();
   if(!liste.length){ toast('Aucune faute à reprendre pour le moment. Bravo !', 4500); return aller('aujourdhui'); }
   S.cahierDepuisGrille = false; S.cahierFiltre = false;
@@ -10676,6 +10772,53 @@ function surcouche(){
 }
 
 
+/* =====================================================================
+   MAINTENANCE — quand le trafic du mois approche de la limite
+   Réserve (80 %) : quelques rubriques en pause.
+   Survie (90 %) : seules les fonctions essentielles restent ouvertes,
+   jusqu'à la remise à zéro du compteur (date fournie par le serveur).
+   ===================================================================== */
+function ecransPauseReserve(){ return ['swipe', 'discussion', 'pourtoi', 'top', 'defi', 'communaute', 'parrainage', 'qdj', 'notion']; }
+function ecransVitaux(){ return ['connexion', 'inscription', 'abonnement', 'paiement', 'revisions', 'qcm', 'grille', 'copie', 'gagnants', 'correctionnat',
+  'compte', 'apparence', 'cours', 'lecture', 'lecteur', 'horsligne', 'recherche', 'engagement', 'testIntro', 'test', 'resultat', 'verrou', 'verrou_d', 'suppression']; }
+function dateRepriseFr(){
+  const d = S.service && S.service.reprise;
+  if(!d) return 'la fin du mois';
+  const t = new Date(String(d).slice(0, 10) + 'T12:00:00');
+  return isNaN(t) ? 'la fin du mois' : t.toLocaleDateString('fr-FR', { day:'numeric', month:'long' });
+}
+function ecranMaintenance(){
+  const survie = nivService() >= 3, d = dateRepriseFr();
+  const ep = S.epreuve;
+  const ouverte = ep && typeof salleOuverte === 'function' && salleOuverte(ep);
+  const prochaine = ep && !ouverte && ep.debut_le && Date.parse(ep.debut_le) > Date.now()
+    ? new Date(ep.debut_le).toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' }) + ' à ' + new Date(ep.debut_le).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' })
+    : '';
+  vue().innerHTML = `
+  <div class="pad" style="padding-top:24px">
+    ${survie ? '' : '<button class="retourhaut" data-go="aujourdhui">Retour</button>'}
+    <h1 class="titre" style="font-size:22px">${survie ? 'Serveur en maintenance' : 'Rubrique en pause'}</h1>
+    <p class="sous" style="margin:10px 0 16px">${survie
+      ? `Le serveur est en maintenance jusqu'au <b>${E(d)}</b>. Pendant cette période, seules les fonctions essentielles restent ouvertes.`
+      : `Cette rubrique est en pause pour maintenance jusqu'au <b>${E(d)}</b>. Le reste de l'application fonctionne normalement.`}</p>
+    <div class="carte" style="padding:14px 16px">
+      <b>Ce que vous pouvez faire jusqu'au ${E(d)} :</b>
+      <ul style="margin:8px 0 0 18px;line-height:1.75">
+        <li>Réviser vos questions et vérifier vos réponses</li>
+        <li>Participer à la composition nationale${prochaine ? ` (prochaine : ${E(prochaine)})` : ''}</li>
+        <li>Lire les cours déjà enregistrés sur votre téléphone</li>
+        <li>Activer ou renouveler votre abonnement</li>
+      </ul>
+    </div>
+    <p class="sous" style="margin:14px 0 16px">${survie ? `Les autres rubriques reviennent automatiquement le ${E(d)}.` : `Cette rubrique revient automatiquement le ${E(d)}.`} Merci de votre compréhension.</p>
+    <div style="display:grid;gap:10px">
+      <button class="cta" data-go="revisions">Réviser maintenant</button>
+      ${ouverte ? `<button class="cta" data-rejoindre="${E(ep.id)}">Entrer en composition</button>` : ''}
+      ${S.util && S.util.connecte ? '<button class="cta creux" data-go="abonnement">Mon abonnement</button>' : '<button class="cta creux" data-go="connexion">Me connecter</button>'}
+      <button class="cta creux" data-go="cours">Mes cours</button>
+    </div>
+  </div>`;
+}
 function ecranApparence(){
   vue().innerHTML = `
   <div class="pad">
@@ -10735,7 +10878,9 @@ function rendre(){
     profondeurVue = 0;
     pister('SCREEN_VIEWED');
   }
-  const dessiner = ({engagement:ecranEngagement, testIntro:ecranTestIntro, test:ecranTest, resultat:ecranResultat, verrou:ecranVerrou, verrou_d:ecranVerrouD,
+  const nS = nivService();
+  const enPause = (nS >= 3 && !ecransVitaux().includes(S.ecran)) || (nS >= 2 && ecransPauseReserve().includes(S.ecran));
+  const dessiner = enPause ? ecranMaintenance : ({engagement:ecranEngagement, testIntro:ecranTestIntro, test:ecranTest, resultat:ecranResultat, verrou:ecranVerrou, verrou_d:ecranVerrouD,
     inscription:ecranInscription, connexion:ecranConnexion,
     abonnement:ecranAbonnement, paiement:ecranPaiement,
     apparence:ecranApparence,

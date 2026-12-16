@@ -3,7 +3,7 @@
    Un candidat en 2G ne doit pas repayer le chargement à chaque visite,
    et un candidat sans réseau doit pouvoir relire ses cours.
    ===================================================================== */
-const VERSION = 'mc-v233';
+const VERSION = 'mc-v234';
 const COQUE   = VERSION + '-coque';   // les fichiers de l'application
 const DONNEES = VERSION + '-donnees'; // les réponses de la base
 
@@ -52,6 +52,10 @@ self.addEventListener('fetch', e => {
   if(req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  /* 0. Les données servies par Vercel (/api/…) : le navigateur et le cache de Vercel s'en chargent.
+        L'état du service doit rester frais (niveau du garde-fou). */
+  if(url.origin === self.location.origin && url.pathname.startsWith('/api/')) return;
 
   /* 1. Les fichiers versionnés (app.js?v=…, styles.css?v=…, lib/…) ne
         changent jamais sous le même nom : on les sert depuis le cache,
