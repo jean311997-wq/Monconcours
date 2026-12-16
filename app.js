@@ -4230,7 +4230,9 @@ function canvasPeutContenir(l, h){
 }
 /* Le HTML du document devient un PDF de pages A4, coupées entre deux blocs
    (jamais au milieu d'une ligne), avec le pied Mon Concours sur chaque page. */
-async function htmlVersPdf(html){
+/* partie : numéro (0, 1, 2…) d'un morceau de PAGES_PARTIE pages, pour les longs documents */
+const PAGES_PARTIE = 45;
+async function htmlVersPdf(html, partie){
   await chargerLibsPdf();
   const ifr = document.createElement('iframe');
   ifr.setAttribute('aria-hidden', 'true');
@@ -4277,8 +4279,13 @@ async function htmlVersPdf(html){
       coupes.push([debut, fin]); debut = fin;
     }
     const total = coupes.length;
-    /* Au-delà de 45 pages, un téléphone modeste n'arrive pas au bout : on montre le document dans l'application */
-    if(total > 45) throw new Error('trop-long');
+    /* Au-delà de 45 pages, un téléphone modeste n'arrive pas au bout : le document est proposé en parties */
+    if(total > PAGES_PARTIE && partie === undefined){
+      const err = new Error('trop-long'); err.total = total; err.parties = Math.ceil(total / PAGES_PARTIE); throw err;
+    }
+    const i0 = partie === undefined ? 0 : partie * PAGES_PARTIE;
+    const i1 = Math.min(total, i0 + PAGES_PARTIE);
+    const nbParties = Math.ceil(total / PAGES_PARTIE);
     /* Le document n'est plus dessiné d'un seul bloc : un téléphone refuse un canvas trop haut
        (16 000 px environ, moins sur les petits appareils) et le PDF sortait alors vide.
        On dessine par bandes de 3 pages au plus, puis on découpe chaque page dans sa bande. */
@@ -4287,10 +4294,10 @@ async function htmlVersPdf(html){
     const ECH = 1.6;
     for(const n of [3, 2, 1]){ if(canvasPeutContenir(Math.ceil(largeur * ECH), Math.ceil((n * pagePx + 60) * ECH))){ pagesParBande = n; break; } }
     const BANDE_MAX = pagesParBande * pagePx + 60;
-    for(let i = 0; i < coupes.length; i++){
+    for(let i = i0; i < i1; i++){
       const [a, b] = coupes[i];
-      if(i) pdf.addPage();
-      if(total > 2) toast('Préparation du PDF… page ' + (i + 1) + ' sur ' + total + '. Gardez l\'application ouverte.', 60000);
+      if(i > i0) pdf.addPage();
+      if(i1 - i0 > 2) toast((nbParties > 1 ? 'Partie ' + (partie + 1) + ' sur ' + nbParties + ' : page ' + (i - i0 + 1) + ' sur ' + (i1 - i0) : 'Préparation du PDF… page ' + (i + 1) + ' sur ' + total) + '. Gardez l\'application ouverte.', 60000);
       if(!bande || b > bandeFin){
         if(bande){ bande.width = 0; bande.height = 0; }
         bandeDebut = a; bandeFin = Math.min(hauteurTotale, a + BANDE_MAX);
@@ -4315,7 +4322,7 @@ async function htmlVersPdf(html){
       pdf.setDrawColor(17); pdf.setLineWidth(0.3); pdf.line(12, 297 - bas + 3, 198, 297 - bas + 3);
       pdf.setTextColor(17); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5);
       pdf.text('Mon Concours · monconcoursbf.com · WhatsApp ' + telAffiche(), 12, 297 - bas + 8);
-      pdf.text('Page ' + (i + 1) + ' sur ' + total, 198, 297 - bas + 8, { align:'right' });
+      pdf.text((nbParties > 1 ? 'Partie ' + (partie + 1) + '/' + nbParties + ' · ' : '') + 'Page ' + (i + 1) + ' sur ' + total, 198, 297 - bas + 8, { align:'right' });
     }
     if(bande){ bande.width = 0; bande.height = 0; }
     return pdf.output('blob');
@@ -4397,11 +4404,12 @@ async function sortirDocument(titre, fabrique){
   }catch(e){
     /* le fichier vide créé au moment du toucher ne doit pas rester dans le téléphone */
     try{ if(poignee && poignee.remove) await poignee.remove(); }catch(_){}
-    pister('DOCUMENT_ECHEC', { titre: titre.slice(0, 40), message: String((e && e.message) || e).slice(0, 80) });
     masquerToast();
+    if(e && e.message === 'trop-long') return choisirParties(titre, html, e.total, e.parties);
+    pister('DOCUMENT_ECHEC', { titre: titre.slice(0, 40), message: String((e && e.message) || e).slice(0, 80) });
     /* on montre au moins le document dans l'application */
     if(typeof lireDocument === 'function'){
-      toast(e && e.message === 'trop-long' ? 'Document trop long pour un PDF sur téléphone. Il s\'affiche ici en entier.' : 'Le PDF n\'a pas pu être préparé sur ce téléphone. Voici le document à lire ici.', 6000);
+      toast('Le PDF n\'a pas pu être préparé sur ce téléphone. Voici le document à lire ici.', 6000);
       return lireDocument(titre, html, S.ecran);
     }
     /* sans réseau pour les outils PDF : la page imprimable, comme avant */
@@ -4409,6 +4417,54 @@ async function sortirDocument(titre, fabrique){
     if(!f){ toast('Le document n\'a pas pu être préparé. Réessayez avec une meilleure connexion.'); return; }
     f.document.write(html); f.document.close();
   }
+}
+/* Long document : une fenêtre propose les parties de 45 pages. Chaque partie téléchargée
+   disparaît de la liste ; le candidat passe à la suivante. */
+function choisirParties(titre, html, total, n){
+  pister('DOCUMENT_PARTIES', { titre: titre.slice(0, 40), pages: total, parties: n });
+  document.getElementById('invitation')?.remove();
+  const z = document.createElement('div');
+  z.id = 'invitation'; z.setAttribute('role', 'dialog'); z.setAttribute('aria-modal', 'true'); z.setAttribute('aria-label', 'Télécharger en plusieurs parties');
+  const boutons = Array.from({ length:n }, (_, k) => {
+    const de = k * PAGES_PARTIE + 1, a = Math.min(total, (k + 1) * PAGES_PARTIE);
+    return '<button type="button" class="cta creux" style="margin-top:8px" data-partie="' + k + '">' + ico('telecharger', 16) + ' Partie ' + (k + 1) + ' · pages ' + de + ' à ' + a + '</button>';
+  }).join('');
+  z.innerHTML = '<div class="inv-carte"><div class="inv-ic">' + ico('telecharger', 26) + '</div><h2>Document de ' + total + ' pages</h2>' +
+    '<p>Trop long pour un seul fichier sur téléphone. Téléchargez-le en ' + n + ' parties, une à la fois.</p>' +
+    '<div class="parties">' + boutons + '</div><p class="parties-fin" style="display:none;margin:12px 0 0">Toutes les parties sont téléchargées.</p>' +
+    '<button type="button" class="lien-mini" data-partie-lire style="margin-top:12px">Lire le document ici</button> ' +
+    '<button type="button" class="lien-mini" data-partie-fermer>Fermer</button></div>';
+  document.body.appendChild(z);
+  let occupe = false;
+  z.querySelector('[data-partie-fermer]').onclick = () => z.remove();
+  z.querySelector('[data-partie-lire]').onclick = () => { z.remove(); lireDocument(titre, html, S.ecran); };
+  z.querySelectorAll('[data-partie]').forEach(btn => btn.onclick = async () => {
+    if(occupe) return;
+    const k = +btn.dataset.partie;
+    const nom = nomFichier(titre + ' partie ' + (k + 1) + ' sur ' + n);
+    let poignee = null;
+    try{ poignee = await demanderEmplacement(nom); }catch(e){ return; }
+    occupe = true;
+    z.querySelectorAll('[data-partie]').forEach(b => b.disabled = true);
+    const texte = btn.innerHTML;
+    btn.textContent = 'Préparation de la partie ' + (k + 1) + '…';
+    try{
+      const blob = await htmlVersPdf(html, k);
+      await enregistrerBlob(blob, nom, poignee);
+      pister('DOCUMENT_DOWNLOADED', { titre: (titre + ' p' + (k + 1)).slice(0, 40) });
+      btn.remove();
+      if(!z.querySelector('[data-partie]')) z.querySelector('.parties-fin').style.display = '';
+    }catch(e){
+      try{ if(poignee && poignee.remove) await poignee.remove(); }catch(_){}
+      masquerToast();
+      pister('DOCUMENT_ECHEC', { titre: (titre + ' p' + (k + 1)).slice(0, 40), message: String((e && e.message) || e).slice(0, 80) });
+      btn.innerHTML = texte;
+      toast('Cette partie n\'a pas pu être préparée. Réessayez, ou lisez le document ici.', 6000);
+    }finally{
+      occupe = false;
+      z.querySelectorAll('[data-partie]').forEach(b => b.disabled = false);
+    }
+  });
 }
 /* Un fichier déjà prêt (PDF déposé par l'équipe) : même choix d'emplacement */
 async function telechargerUrl(url, nom){
@@ -4704,7 +4760,7 @@ function toutesCompositions(){
   if(!exigerAbonnement('Le PDF de toutes vos compositions fait partie de l\'abonnement.', 'compos_pdf')) return;
   if(feuilleBloquee()) return;
   if(!base){ toast('Connexion nécessaire pour réunir vos compositions.'); return; }
-  const liste = ((S.journee && S.journee.compositions) || []).filter(c => c.sur > 0 && !c.collective).slice(0, 3).reverse();   /* 3 au plus : au-delà, un téléphone ne tient pas (20 compositions = 200 pages, fichier vide) */
+  const liste = ((S.journee && S.journee.compositions) || []).filter(c => c.sur > 0 && !c.collective).slice(0, 40).reverse();   /* long document : proposé en parties de 45 pages */
   if(!liste.length){ toast('Aucune composition corrigée à réunir pour le moment.'); return; }
   return sortirDocument('Toutes mes compositions ' + (S.util.nom || 'candidat'), async () => {
     const parts = [];
@@ -8990,7 +9046,7 @@ function blocMesCompositions(){
           <button class="mini" data-archive="${E(c.id)}" aria-label="Télécharger la feuille corrigée">${ico('telecharger',14)}</button>
         </div>`;
       }).join('')}
-      ${cs.length > 1 ? `<button class="cta creux" style="margin-top:12px" data-toutes-compos>${ico('telecharger',16)} Télécharger mes 3 dernières compositions (un seul PDF)</button>` : ''}`;
+      ${cs.length > 1 ? `<button class="cta creux" style="margin-top:12px" data-toutes-compos>${ico('telecharger',16)} Télécharger toutes mes compositions en PDF</button>` : ''}`;
   }
   return `<div class="bloc">
     <div class="libelle">Mes compositions et mon activité</div>
@@ -10346,15 +10402,12 @@ function lireCahier(){
   lireDocument('Mon cahier d\'erreurs', htmlCahier(), 'cahier', exporterCahier);
 }
 function htmlCahier(){
-  /* 150 au plus (les plus ratées d'abord) : certains ont 900 erreurs, soit plus de 100 pages, trop pour un téléphone */
-  const tout = S.cahier.filter(e => e.suite < 3);
-  const list = tout.length > 150 ? tout.slice().sort((a, b) => (b.rate || 0) - (a.rate || 0)).slice(0, 150) : tout;
+  const list = S.cahier.filter(e => e.suite < 3);   /* long cahier : proposé en parties de 45 pages */
   return docComplet('Mon cahier d\'erreurs',
     '.e{break-inside:avoid;border-bottom:1px solid #ccc;padding:9px 0;font-size:13px}' +
     '.m{font:11px Helvetica,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#666}.b{color:#0E7A54;font-weight:bold}.n{font-style:italic;color:#444}',
     docEntete() +
     '<p class="doc-titre">Cahier d\'erreurs</p><p class="doc-st">' + E(S.util.nom || '') + ' · ' + list.length + ' erreur' + (list.length > 1 ? 's' : '') + ' non traitée' + (list.length > 1 ? 's' : '') + ' · ' + new Date().toLocaleDateString('fr-FR') + '</p>' +
-    (tout.length > list.length ? '<p class="doc-st">Les ' + list.length + ' erreurs les plus ratées sur ' + tout.length + '. Le cahier complet est dans l\'application, rubrique « Mes erreurs ».</p>' : '') +
     list.map((e, i) => '<div class="e"><div class="m">' + E(e.matiere || '') + ' · ratée ' + e.rate + ' fois</div><b>' + (i + 1) + '.</b> ' + E(e.q) +
       '<br>Bonne réponse : <span class="b">' + E(e.bon) + '</span>' + (e.note ? '<br>' + E(e.note) : '') +
       (e.notePerso ? '<br><span class="n">Ma note : ' + E(e.notePerso) + '</span>' : '') + '</div>').join('') +
