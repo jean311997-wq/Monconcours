@@ -3,12 +3,12 @@
    Un candidat en 2G ne doit pas repayer le chargement à chaque visite,
    et un candidat sans réseau doit pouvoir relire ses cours.
    ===================================================================== */
-const VERSION = 'mc-v240';
+const VERSION = 'mc-v241';
 const COQUE   = VERSION + '-coque';   // les fichiers de l'application
 const DONNEES = VERSION + '-donnees'; // les réponses de la base
 
 const FICHIERS = [
-  '/', '/index.html', '/app.js?v=75', '/styles.css?v=49',
+  '/', '/index.html', '/app.js?v=233', '/styles.css?v=114',
   '/supabase-js.min.js?v=13', '/manifest.webmanifest', '/favicon.png', '/icone-192.png'
 ];
 
@@ -24,7 +24,8 @@ function reponseVide(req){
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(COQUE)
-      .then(c => c.addAll(FICHIERS))
+      /* cache:'reload' : on va chercher la page neuve sur le réseau, jamais une copie gardée par le navigateur */
+      .then(c => c.addAll(FICHIERS.map(u => new Request(u, { cache:'reload' }))))
       .then(() => self.skipWaiting())
       .catch(() => self.skipWaiting())
   );

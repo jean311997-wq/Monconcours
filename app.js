@@ -2281,7 +2281,7 @@ function brancherBase(){
    OBSERVATION — collecte des événements
    Rien de personnel : ni saisie, ni mot de passe, ni position.
    ===================================================================== */
-const VERSION_APP = 'v24';
+const VERSION_APP = 'v24-233';   /* le nombre suit app.js?v= : on voit dans le suivi qui a encore une ancienne version */
 
 const O = {
   session: null, precedent: null, dernierTemps: Date.now(), entreeEcran: Date.now(),
