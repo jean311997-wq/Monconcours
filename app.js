@@ -4390,7 +4390,7 @@ async function demanderEmplacement(nom){
     return await window.showSaveFilePicker({ suggestedName:nom, types:[{ description:'Document PDF', accept:{ 'application/pdf':['.pdf'] } }] });
   }catch(e){ if(e && e.name === 'AbortError') throw e; return null; }
 }
-async function sortirDocument(titre, fabrique){
+async function sortirDocument(titre, fabrique, apres){
   const nom = nomFichier(titre);
   let poignee = null;
   try{ poignee = await demanderEmplacement(nom); }catch(e){ return; }
@@ -4402,11 +4402,12 @@ async function sortirDocument(titre, fabrique){
     const blob = await htmlVersPdf(html);
     await enregistrerBlob(blob, nom, poignee);
     pister('DOCUMENT_DOWNLOADED', { titre: titre.slice(0, 40) });
+    if(apres) try{ apres(); }catch(_){}
   }catch(e){
     /* le fichier vide créé au moment du toucher ne doit pas rester dans le téléphone */
     try{ if(poignee && poignee.remove) await poignee.remove(); }catch(_){}
     masquerToast();
-    if(e && e.message === 'trop-long') return choisirParties(titre, html, e.total, e.parties);
+    if(e && e.message === 'trop-long') return choisirParties(titre, html, e.total, e.parties, apres);
     pister('DOCUMENT_ECHEC', { titre: titre.slice(0, 40), message: String((e && e.message) || e).slice(0, 80) });
     /* on montre au moins le document dans l'application */
     if(typeof lireDocument === 'function'){
@@ -4421,7 +4422,7 @@ async function sortirDocument(titre, fabrique){
 }
 /* Long document : une fenêtre propose les parties de 45 pages. Chaque partie téléchargée
    disparaît de la liste ; le candidat passe à la suivante. */
-function choisirParties(titre, html, total, n){
+function choisirParties(titre, html, total, n, apres){
   pister('DOCUMENT_PARTIES', { titre: titre.slice(0, 40), pages: total, parties: n });
   document.getElementById('invitation')?.remove();
   const z = document.createElement('div');
@@ -4453,6 +4454,7 @@ function choisirParties(titre, html, total, n){
       const blob = await htmlVersPdf(html, k);
       await enregistrerBlob(blob, nom, poignee);
       pister('DOCUMENT_DOWNLOADED', { titre: (titre + ' p' + (k + 1)).slice(0, 40) });
+      if(apres){ try{ apres(); }catch(_){} apres = null; }
       btn.remove();
       if(!z.querySelector('[data-partie]')) z.querySelector('.parties-fin').style.display = '';
     }catch(e){
@@ -6285,7 +6287,7 @@ async function supprimerCompte(){
     S.supprEnCours = false;
     S.util = {nom:'', tel:'', pin:'', connecte:false};
     S.form = {nom:'', tel:'', pin:''};
-    memoVider(); S.habitue = null; S.inscritLe = null; S.journee = null; S.stats = null; S.details = null; S.classement = null; S.notifications = []; S.cahier = []; S.top = null; S.rappel = null; S.elan = null;
+    memoVider(); S.corrPdf = null; S.habitue = null; S.inscritLe = null; S.journee = null; S.stats = null; S.details = null; S.classement = null; S.notifications = []; S.cahier = []; S.top = null; S.rappel = null; S.elan = null;
     oublierIdentite();
     toast('Votre compte a été supprimé. Merci d\'avoir révisé avec Mon Concours.', 6000);
     S.modalDejaVu = true;
@@ -8153,6 +8155,7 @@ function syntheseCorrNat(corr, c){
 function lettresBonnes(q){ return (q.bonnes || []).map(k => 'ABCDEFGH'[k] || (k + 1)).join(', '); }
 
 function ecranCorrectionNat(){
+  if(!S.corrPdf) chargerAccesCorrPdf().then(() => { if(S.corrPdf && (S.ecran === 'gagnants' || S.ecran === 'correctionnat')) rendre(); });
   const c = S.corrNat;
   const tete = `<button class="retourhaut" data-gagnants="${E(c ? c.id : '')}">Retour aux résultats</button>`;
   if(!c || !c.charge){ vue().innerHTML = `<div class="pad">${tete}<div class="squelette large" style="margin-top:16px"></div><div class="squelette"></div></div>`; return; }
@@ -8187,7 +8190,7 @@ function ecranCorrectionNat(){
     <h1 class="titre" style="margin:0 0 4px">Correction générale</h1>
     <p class="cg-sous">${cl ? 'Composition nationale · ' + E(cl.concours || cl.titre || '') + (cl.debut_le ? ' · ' + E(jourFr(cl.debut_le)) : '') : 'Composition nationale'}</p>
     <div class="cg-stats"><div><b class="num">${nq}</b><span>question${nq > 1 ? 's' : ''}</span></div><div><b class="num">${nombreFr(c.participants || 0)}</b><span>candidat${(c.participants||0)>1?'s':''}</span></div>${cl && cl.moyenne !== null && cl.moyenne !== undefined ? `<div><b class="num">${String(cl.moyenne).replace('.', ',')}/${cl.sur}</b><span>moyenne</span></div>` : ''}</div>
-    <button class="cta" data-resultats-pdf="1" style="margin-top:14px">${ico('telecharger',16)} Télécharger la correction en PDF</button>
+    <button class="cta" data-resultats-pdf="1" style="margin-top:14px">${corrPdfBloquee() ? ico('cadenas',16) : ico('telecharger',16)} Télécharger la correction en PDF${corrPdfBloquee() ? '<small>Avec l\'abonnement</small>' : (corrPdfReservee() && S.corrPdf ? '<small>Votre première correction en PDF est offerte</small>' : '')}</button>
     <div style="height:16px"></div>
     <div class="libelle">Feuille de réponses</div>
     <div class="carte"><div class="cg-grille">${grille}</div><p class="sous" style="margin:10px 0 0;font-size:12px"><span class="cg-b on" style="display:inline-grid;width:16px;height:16px;font-size:9px">✓</span> Réponse attendue</p></div>
@@ -8467,6 +8470,7 @@ document.addEventListener('click', async ev => {
 setInterval(() => { if(S.ecran === 'discussion' && S.discId && !document.hidden && S.modal !== 'x') chargerDiscussion(S.discId, false); }, 10000);
 
 function ecranGagnants(){
+  if(!S.corrPdf) chargerAccesCorrPdf().then(() => { if(S.corrPdf && (S.ecran === 'gagnants' || S.ecran === 'correctionnat')) rendre(); });
   const c = S.classementEp;
   const tete = `<button class="retourhaut" data-go="aujourdhui">Retour</button>`;
   if(!c || !c.charge){ vue().innerHTML = `<div class="pad">${tete}<div class="squelette large" style="margin-top:16px"></div><div class="squelette"></div></div>`; return; }
@@ -8544,7 +8548,7 @@ function ecranGagnants(){
 
     <div class="actions-res">
       <button class="cta" data-corr-nat="${E(c.id)}">${ico('lire',16)} Voir la correction</button>
-      <button class="cta creux" data-resultats-pdf="1">${ico('telecharger',16)} Télécharger la correction en PDF</button>
+      <button class="cta creux" data-resultats-pdf="1">${corrPdfBloquee() ? ico('cadenas',16) : ico('telecharger',16)} Télécharger la correction en PDF${corrPdfBloquee() ? '<small>Avec l\'abonnement</small>' : (corrPdfReservee() && S.corrPdf ? '<small>Votre première correction en PDF est offerte</small>' : '')}</button>
     </div>
     ${S.util.connecte ? blocDiscussionApercu(c.id) : ''}
     ${!m && S.epreuve && S.epreuve.id !== c.id && S.epreuve.etat === 'a_venir' && !S.epreuve.inscrit ? `<div class="carte" style="margin-top:12px;text-align:left"><p class="sous" style="margin:0 0 10px">Prochaine composition nationale : ${E(dateLongue(S.epreuve.debut_le))} à ${heureH(S.epreuve.debut_le)}. Venez composer et voir votre nom dans ce classement.</p>
@@ -8558,9 +8562,32 @@ function ecranGagnants(){
     <p class="sous" style="margin-top:14px;font-size:12px">Classement par ordre de mérite. À note égale, le candidat le plus rapide passe devant. Un candidat qui a refusé l'affichage de son nom apparaît comme « Candidat anonyme ».</p>
   </div>`;
 }
-function resultatsPdf(){
+/* Correction nationale en PDF : réservée aux abonnés. Un candidat non abonné en télécharge une
+   gratuitement (la première) ; ensuite, elle fait partie de l'abonnement. */
+const corrPdfReservee = () => S.util.connecte && !(S.gratuit || estAbonne());
+async function chargerAccesCorrPdf(){
+  if(!base || !corrPdfReservee() || S.corrPdf || chargerAccesCorrPdf.enCours) return;
+  chargerAccesCorrPdf.enCours = true;
+  try{ const { data } = await base.rpc('correction_pdf_acces'); if(data) S.corrPdf = { libre: !!data.libre }; }catch(e){}
+  chargerAccesCorrPdf.enCours = false;
+}
+const corrPdfBloquee = () => corrPdfReservee() && S.corrPdf && !S.corrPdf.libre;
+async function resultatsPdf(){
   const c = S.classementEp;
   if(!c || !c.termine){ toast('Les résultats ne sont pas encore publiés.'); return; }
+  if(corrPdfReservee() && !S.corrPdf) await chargerAccesCorrPdf();
+  if(corrPdfBloquee()){
+    exigerAbonnement('La correction en PDF fait partie de l\'abonnement. Votre première correction en PDF vous a été offerte. Avec l\'abonnement, vous avez aussi votre cahier d\'erreurs en PDF.', 'correction_pdf');
+    return;
+  }
+  const offerte = corrPdfReservee();
+  const apres = offerte ? () => {
+    S.corrPdf = { libre:false };
+    try{ base.rpc('correction_pdf_utilisee', { p_epreuve: c.id }).then(() => {}, () => {}); }catch(e){}
+    pister('CORRECTION_PDF_OFFERTE', { epreuve: c.id });
+    setTimeout(() => toast('Cette correction en PDF vous est offerte. Les suivantes font partie de l\'abonnement.', 6000), 2500);
+    if(S.ecran === 'gagnants' || S.ecran === 'correctionnat') rendre();
+  } : null;
   return sortirDocument('Correction composition nationale ' + (c.concours || ''), async () => {
     /* le corrigé complet : déjà chargé, sinon on va le chercher */
     let corr = S.corrNat && S.corrNat.id === c.id && S.corrNat.ok && S.corrNat.publie ? S.corrNat : null;
@@ -8640,7 +8667,7 @@ function resultatsPdf(){
 '<div class="noimp"><button onclick="window.print()">Enregistrer en PDF ou imprimer</button></div>' +
 '<scr' + 'ipt>setTimeout(function(){window.print();},600);<\/scr' + 'ipt></body></html>';
     return html;
-  });
+  }, apres);
 }
 async function reagir(val){
   if(!S.util.connecte){ S.modal = 'connexion'; S.erreur = ''; return surcouche(); }
@@ -11407,7 +11434,7 @@ document.addEventListener('click', ev=>{
     S.util = {nom:'', tel:'', pin:'', connecte:false};
     S.form = {nom:'', tel:'', pin:''};
     S.lus = null; S.lusCharges = false; S.popNatVu = false;
-    memoVider(); S.habitue = null; S.inscritLe = null; S.journee = null; S.stats = null; S.details = null; S.classement = null; S.notifications = []; S.cahier = []; S.top = null; S.rappel = null;
+    memoVider(); S.corrPdf = null; S.habitue = null; S.inscritLe = null; S.journee = null; S.stats = null; S.details = null; S.classement = null; S.notifications = []; S.cahier = []; S.top = null; S.rappel = null;
     oublierIdentite(); chargerRegleVisiteur();
     const connu = !!(lireMemoire() || {}).dejaVenu;
     S.modalDejaVu = connu;                    // on ne relance pas l'inscription d'un habitué
