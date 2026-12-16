@@ -4281,15 +4281,18 @@ async function htmlVersPdf(html){
        (16 000 px environ, moins sur les petits appareils) et le PDF sortait alors vide.
        On dessine par bandes de 3 pages au plus, puis on découpe chaque page dans sa bande. */
     let bande = null, bandeDebut = 0, bandeFin = 0, pagesParBande = 1;
-    for(const n of [3, 2, 1]){ if(canvasPeutContenir(largeur * 2, Math.ceil((n * pagePx + 60) * 2))){ pagesParBande = n; break; } }
+    /* 1,6 au lieu de 2 : texte toujours net, PDF deux fois plus léger pour la mémoire du téléphone */
+    const ECH = 1.6;
+    for(const n of [3, 2, 1]){ if(canvasPeutContenir(Math.ceil(largeur * ECH), Math.ceil((n * pagePx + 60) * ECH))){ pagesParBande = n; break; } }
     const BANDE_MAX = pagesParBande * pagePx + 60;
     for(let i = 0; i < coupes.length; i++){
       const [a, b] = coupes[i];
       if(i) pdf.addPage();
+      if(total > 2) toast('Préparation du PDF… page ' + (i + 1) + ' sur ' + total + '. Gardez l\'application ouverte.', 60000);
       if(!bande || b > bandeFin){
         if(bande){ bande.width = 0; bande.height = 0; }
         bandeDebut = a; bandeFin = Math.min(hauteurTotale, a + BANDE_MAX);
-        bande = await window.html2canvas(corps, { scale:2, backgroundColor:'#ffffff', x:0, y:bandeDebut, width:largeur, windowWidth:largeur,
+        bande = await window.html2canvas(corps, { scale:ECH, backgroundColor:'#ffffff', x:0, y:bandeDebut, width:largeur, windowWidth:largeur,
           height:bandeFin - bandeDebut, windowHeight:hauteurTotale, scrollX:0, scrollY:0, useCORS:true, logging:false });
       }
       const echelle = bande.height / (bandeFin - bandeDebut);
@@ -4298,7 +4301,7 @@ async function htmlVersPdf(html){
       const ctx = tranche.getContext('2d');
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, tranche.width, tranche.height);
       ctx.drawImage(bande, 0, Math.round((a - bandeDebut) * echelle), bande.width, tranche.height, 0, 0, tranche.width, tranche.height);
-      pdf.addImage(tranche.toDataURL('image/jpeg', 0.9), 'JPEG', 0, haut, 210, (b - a) * mmParPx);
+      pdf.addImage(tranche.toDataURL('image/jpeg', 0.82), 'JPEG', 0, haut, 210, (b - a) * mmParPx);
       tranche.width = 0; tranche.height = 0;
       /* filigrane discret, par-dessus, presque transparent */
       try{
@@ -4384,12 +4387,18 @@ async function sortirDocument(titre, fabrique){
   toast('Téléchargement en cours…', 60000);
   let html = null, message = '';
   try{ html = await fabrique(); }catch(e){ html = null; message = (e && e.message) || ''; }
-  if(!html){ masquerToast(); if(message) toast(message, 5000); return; }
+  if(!html){ try{ if(poignee && poignee.remove) await poignee.remove(); }catch(_){} masquerToast(); if(message) toast(message, 5000); return; }
   try{
     const blob = await htmlVersPdf(html);
     await enregistrerBlob(blob, nom, poignee);
     pister('DOCUMENT_DOWNLOADED', { titre: titre.slice(0, 40) });
   }catch(e){
+    /* le fichier vide créé au moment du toucher ne doit pas rester dans le téléphone */
+    try{ if(poignee && poignee.remove) await poignee.remove(); }catch(_){}
+    pister('DOCUMENT_ECHEC', { titre: titre.slice(0, 40), message: String((e && e.message) || e).slice(0, 80) });
+    masquerToast();
+    /* on montre au moins le document dans l'application */
+    if(typeof lireDocument === 'function'){ toast('Le PDF n\'a pas pu être préparé sur ce téléphone. Voici le document à lire ici.', 6000); return lireDocument(titre, html, S.ecran); }
     /* sans réseau pour les outils PDF : la page imprimable, comme avant */
     const f = window.open('', '_blank');
     if(!f){ toast('Le document n\'a pas pu être préparé. Réessayez avec une meilleure connexion.'); return; }
@@ -4690,7 +4699,7 @@ function toutesCompositions(){
   if(!exigerAbonnement('Le PDF de toutes vos compositions fait partie de l\'abonnement.', 'compos_pdf')) return;
   if(feuilleBloquee()) return;
   if(!base){ toast('Connexion nécessaire pour réunir vos compositions.'); return; }
-  const liste = ((S.journee && S.journee.compositions) || []).filter(c => c.sur > 0 && !c.collective).slice(0, 40).reverse();
+  const liste = ((S.journee && S.journee.compositions) || []).filter(c => c.sur > 0 && !c.collective).slice(0, 3).reverse();   /* 3 au plus : au-delà, un téléphone ne tient pas (20 compositions = 200 pages, fichier vide) */
   if(!liste.length){ toast('Aucune composition corrigée à réunir pour le moment.'); return; }
   return sortirDocument('Toutes mes compositions ' + (S.util.nom || 'candidat'), async () => {
     const parts = [];
@@ -8976,7 +8985,7 @@ function blocMesCompositions(){
           <button class="mini" data-archive="${E(c.id)}" aria-label="Télécharger la feuille corrigée">${ico('telecharger',14)}</button>
         </div>`;
       }).join('')}
-      ${cs.length > 1 ? `<button class="cta creux" style="margin-top:12px" data-toutes-compos>${ico('telecharger',16)} Télécharger toutes mes compositions (un seul PDF)</button>` : ''}`;
+      ${cs.length > 1 ? `<button class="cta creux" style="margin-top:12px" data-toutes-compos>${ico('telecharger',16)} Télécharger mes 3 dernières compositions (un seul PDF)</button>` : ''}`;
   }
   return `<div class="bloc">
     <div class="libelle">Mes compositions et mon activité</div>
