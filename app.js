@@ -4217,6 +4217,17 @@ function chargerLibsPdf(){
 }
 const nomFichier = t => (t || 'document').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 60) + '.pdf';
 
+/* Le téléphone peut-il dessiner un canvas de cette taille ? (les petits appareils refusent
+   au-delà de 4 000 px de haut environ : le dessin reste alors blanc, sans erreur) */
+function canvasPeutContenir(l, h){
+  try{
+    const c = document.createElement('canvas'); c.width = l; c.height = h;
+    const x = c.getContext('2d'); if(!x) return false;
+    x.fillStyle = '#f00'; x.fillRect(0, h - 2, l, 2);
+    const ok = x.getImageData(l - 1, h - 1, 1, 1).data[3] > 0;
+    c.width = 0; c.height = 0; return ok;
+  }catch(e){ return false; }
+}
 /* Le HTML du document devient un PDF de pages A4, coupées entre deux blocs
    (jamais au milieu d'une ligne), avec le pied Mon Concours sur chaque page. */
 async function htmlVersPdf(html){
@@ -4246,8 +4257,6 @@ async function htmlVersPdf(html){
       if(el.classList.contains('saut-page')) forces.push(Math.round(r.top + doc.defaultView.scrollY));
     });
     const candidats = [...bords].sort((a, b) => a - b);
-    const canvas = await window.html2canvas(corps, { scale:2, backgroundColor:'#ffffff', width:largeur, windowWidth:largeur,
-      height:hauteurTotale, windowHeight:hauteurTotale, useCORS:true, logging:false });
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ unit:'mm', format:'a4', orientation:'portrait', compress:true });
     const mmParPx = 210 / largeur;
@@ -4268,14 +4277,29 @@ async function htmlVersPdf(html){
       coupes.push([debut, fin]); debut = fin;
     }
     const total = coupes.length;
-    coupes.forEach(([a, b], i) => {
+    /* Le document n'est plus dessiné d'un seul bloc : un téléphone refuse un canvas trop haut
+       (16 000 px environ, moins sur les petits appareils) et le PDF sortait alors vide.
+       On dessine par bandes de 3 pages au plus, puis on découpe chaque page dans sa bande. */
+    let bande = null, bandeDebut = 0, bandeFin = 0, pagesParBande = 1;
+    for(const n of [3, 2, 1]){ if(canvasPeutContenir(largeur * 2, Math.ceil((n * pagePx + 60) * 2))){ pagesParBande = n; break; } }
+    const BANDE_MAX = pagesParBande * pagePx + 60;
+    for(let i = 0; i < coupes.length; i++){
+      const [a, b] = coupes[i];
       if(i) pdf.addPage();
+      if(!bande || b > bandeFin){
+        if(bande){ bande.width = 0; bande.height = 0; }
+        bandeDebut = a; bandeFin = Math.min(hauteurTotale, a + BANDE_MAX);
+        bande = await window.html2canvas(corps, { scale:2, backgroundColor:'#ffffff', x:0, y:bandeDebut, width:largeur, windowWidth:largeur,
+          height:bandeFin - bandeDebut, windowHeight:hauteurTotale, scrollX:0, scrollY:0, useCORS:true, logging:false });
+      }
+      const echelle = bande.height / (bandeFin - bandeDebut);
       const tranche = document.createElement('canvas');
-      tranche.width = canvas.width; tranche.height = Math.max(1, Math.round((b - a) * 2));
+      tranche.width = bande.width; tranche.height = Math.max(1, Math.round((b - a) * echelle));
       const ctx = tranche.getContext('2d');
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, tranche.width, tranche.height);
-      ctx.drawImage(canvas, 0, Math.round(a * 2), canvas.width, tranche.height, 0, 0, canvas.width, tranche.height);
+      ctx.drawImage(bande, 0, Math.round((a - bandeDebut) * echelle), bande.width, tranche.height, 0, 0, tranche.width, tranche.height);
       pdf.addImage(tranche.toDataURL('image/jpeg', 0.9), 'JPEG', 0, haut, 210, (b - a) * mmParPx);
+      tranche.width = 0; tranche.height = 0;
       /* filigrane discret, par-dessus, presque transparent */
       try{
         pdf.saveGraphicsState(); pdf.setGState(new pdf.GState({ opacity:0.05 }));
@@ -4287,7 +4311,8 @@ async function htmlVersPdf(html){
       pdf.setTextColor(17); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5);
       pdf.text('Mon Concours · monconcoursbf.com · WhatsApp ' + telAffiche(), 12, 297 - bas + 8);
       pdf.text('Page ' + (i + 1) + ' sur ' + total, 198, 297 - bas + 8, { align:'right' });
-    });
+    }
+    if(bande){ bande.width = 0; bande.height = 0; }
     return pdf.output('blob');
   } finally { ifr.remove(); }
 }
@@ -4357,9 +4382,9 @@ async function sortirDocument(titre, fabrique){
   let poignee = null;
   try{ poignee = await demanderEmplacement(nom); }catch(e){ return; }
   toast('Téléchargement en cours…', 60000);
-  let html = null;
-  try{ html = await fabrique(); }catch(e){ html = null; }
-  if(!html){ masquerToast(); return; }
+  let html = null, message = '';
+  try{ html = await fabrique(); }catch(e){ html = null; message = (e && e.message) || ''; }
+  if(!html){ masquerToast(); if(message) toast(message, 5000); return; }
   try{
     const blob = await htmlVersPdf(html);
     await enregistrerBlob(blob, nom, poignee);
@@ -8468,11 +8493,18 @@ function resultatsPdf(){
   return sortirDocument('Correction composition nationale ' + (c.concours || ''), async () => {
     /* le corrigé complet : déjà chargé, sinon on va le chercher */
     let corr = S.corrNat && S.corrNat.id === c.id && S.corrNat.ok && S.corrNat.publie ? S.corrNat : null;
-    if(!corr && base){
+    let reponduNonPublie = false;
+    for(let essai = 0; !corr && base && essai < 3; essai++){
       try{
         const { data } = await base.rpc('correction_epreuve', { p_epreuve: c.id });
         if(data && data.ok && data.publie) corr = { ...data, id:c.id, charge:true };
+        else if(data && data.ok) { reponduNonPublie = true; break; }
       }catch(e){}
+      if(!corr && essai < 2) await new Promise(r => setTimeout(r, 1200));
+    }
+    /* Pas de réponse du serveur (réseau faible) : on ne fabrique plus un PDF sans le sujet corrigé. */
+    if(!corr && !reponduNonPublie){
+      throw new Error('Le corrigé n\'a pas pu être chargé. Réessayez avec une meilleure connexion.');
     }
     const qs = corr ? (corr.questions || []) : [];
     const liste = c.classement || [];
@@ -11955,8 +11987,10 @@ document.addEventListener('click', ev => {
 
 /* Fin de l'offre de lancement (−50 %) : ce soir minuit, heure du Burkina.
    Un compteur en haut de l'accueil, et une fenêtre une seule fois par téléphone. */
-const FIN_PROMO = Date.UTC(2026, 11, 1, 0, 0, 0);
-const finPromoActive = () => Date.now() < FIN_PROMO && !(estAbonnePaye() && S.abo.formule === 'annuelle');
+var FIN_PROMO = Date.UTC(2026, 11, 1, 0, 0, 0);
+/* function et var (et non const) : l'accueil peut s'afficher avant que ce bloc soit lu ;
+   avec const, l'écran plantait (« Cannot access 'finPromoActive' before initialization »). */
+function finPromoActive(){ return Date.now() < FIN_PROMO && !(estAbonnePaye() && S.abo.formule === 'annuelle'); }
 function resteFinPromo(){
   const ms = Math.max(0, FIN_PROMO - Date.now());
   const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000), sec = Math.floor(ms % 60000 / 1000);
