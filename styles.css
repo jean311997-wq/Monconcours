@@ -2898,3 +2898,8 @@ body:not([data-theme="clair"]) .cg-mats .cg-m{border-bottom-color:var(--trait)}
 .apk-barre{height:4px;border-radius:2px;background:var(--trait);margin-top:18px;overflow:hidden}
 .apk-barre i{display:block;height:100%;width:100%;background:var(--laterite);transform-origin:left;animation:apk-vide 60s linear forwards}
 @keyframes apk-vide{to{transform:scaleX(0)}}
+
+.abo-stats{display:flex;gap:8px;margin:16px 0 4px}.abo-stats div{flex:1;background:var(--ardoise2);border:1px solid var(--trait);border-radius:14px;padding:10px;text-align:center}
+.abo-stats b{display:block;font-size:22px;color:var(--laterite-txt)}.abo-stats span{font-size:11.5px;color:var(--craie2)}
+.abo-mois{width:100%;margin-top:10px;padding:14px;border-radius:14px;background:transparent;border:1px solid var(--survol);color:var(--craie);font-size:16px;font-weight:600}
+.apk-go small,.abo-mois small{font-weight:400;opacity:.85}

@@ -1691,6 +1691,42 @@ function planifierEcranApk(essai){
   base.rpc('apk_ecran_demander').then(({ data }) => { if(data && data.afficher) afficherEcranApk(); }, () => {});
 }
 setTimeout(() => planifierEcranApk(0), 25000);
+/* ---------- Campagne abonnement : écran d'une minute, une seule fois, avec les chiffres du candidat ---------- */
+function fermerEcranAbo(){ const e = document.getElementById('abo-ecran'); if(e) e.remove(); }
+function afficherEcranAbo(d){
+  if(document.getElementById('abo-ecran')) return;
+  const e = document.createElement('div');
+  e.id = 'abo-ecran'; e.className = 'apk-ecran'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-modal', 'true');
+  const stats = (d.nq ? `<div><b>${d.nq}</b><span>questions</span></div>` : '') + (d.ncomp ? `<div><b>${d.ncomp}</b><span>composition${d.ncomp > 1 ? 's' : ''}</span></div>` : '') + (d.best ? `<div><b>${d.best} %</b><span>meilleure note</span></div>` : '');
+  e.innerHTML = `<div class="apk-voile"></div><div class="apk-feuille">
+    <img class="apk-ico" src="/icone-192.png" alt="" width="72" height="72">
+    <h2>${E(d.titre || 'Continue sans limite')}</h2>
+    <p class="apk-sous">Tu travailles sérieusement. L'abonnement enlève la limite du jour.</p>
+    ${stats ? `<div class="abo-stats">${stats}</div>` : ''}
+    <ul class="apk-liste"><li>Toutes les corrections expliquées, sans limite</li><li>La correction de chaque composition nationale</li><li>Tu révises autant que tu veux, chaque jour</li></ul>
+    <button type="button" class="cta apk-go" data-abo-go="annuelle">Année · 4 000 F <small>(11 F par jour)</small></button>
+    <button type="button" class="abo-mois" data-abo-go="mensuelle">Mois · 1 000 F <small>(33 F par jour)</small></button>
+    <div class="apk-barre" aria-hidden="true"><i></i></div></div>`;
+  e.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-abo-go]'); if(!b) return;
+    try{ if(base) base.rpc('abo_ecran_clic', { p_offre: b.dataset.aboGo }).then(() => {}, () => {}); }catch(x){}
+    try{ pister('ABO_ECRAN_CLIC', { offre: b.dataset.aboGo }); }catch(x){}
+    fermerEcranAbo(); aller('abonnement');
+  });
+  document.body.appendChild(e);
+  try{ pister('ABO_ECRAN_VU'); }catch(x){}
+  setTimeout(fermerEcranAbo, 60000);
+}
+function planifierEcranAbo(essai){
+  essai = essai || 0;
+  if(!base) return;
+  if(!S.util.connecte || enComposition() || S.modal || S.rappel || document.getElementById('apk-ecran') || (typeof peutInviter === 'function' && !peutInviter())){
+    if(essai < 40) setTimeout(() => planifierEcranAbo(essai + 1), 20000);
+    return;
+  }
+  base.rpc('abo_ecran_demander').then(({ data }) => { if(data && data.afficher) afficherEcranAbo(data); }, () => {});
+}
+setTimeout(() => planifierEcranAbo(0), 40000);
 function installerAppli(){
   if(CONTACT.playStore) return window.open(CONTACT.playStore, '_blank', 'noopener');
   if(apkDispo()) return telechargerApk();
@@ -2315,7 +2351,7 @@ function brancherBase(){
    OBSERVATION — collecte des événements
    Rien de personnel : ni saisie, ni mot de passe, ni position.
    ===================================================================== */
-const VERSION_APP = 'v24-234';   /* le nombre suit app.js?v= : on voit dans le suivi qui a encore une ancienne version */
+const VERSION_APP = 'v24-235';   /* le nombre suit app.js?v= : on voit dans le suivi qui a encore une ancienne version */
 
 const O = {
   session: null, precedent: null, dernierTemps: Date.now(), entreeEcran: Date.now(),

@@ -1,0 +1,2 @@
+-- Campagne abonnement : voir la base (table securite.campagne_abo, fonctions abo_ecran_demander / abo_ecran_clic, securite.abo_texte)
+-- appliquées le 17 déc. 2026 (migrations campagne_abo_ecran). Notifications envoyées à 45 candidats ayant atteint la limite gratuite.
