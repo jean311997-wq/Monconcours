@@ -1657,6 +1657,40 @@ function telechargerApk(){
   document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
   toast('Téléchargement lancé. Ouvrez le fichier quand il est terminé pour installer Mon Concours.', 7000);
 }
+/* ---------- Campagne « télécharger l'application » : écran d'une minute, une seule fois, pour les candidats choisis ---------- */
+function fermerEcranApk(){ const e = document.getElementById('apk-ecran'); if(e) e.remove(); }
+function afficherEcranApk(){
+  if(document.getElementById('apk-ecran')) return;
+  const e = document.createElement('div');
+  e.id = 'apk-ecran'; e.className = 'apk-ecran'; e.setAttribute('role', 'dialog'); e.setAttribute('aria-modal', 'true'); e.setAttribute('aria-labelledby', 'apk-t');
+  e.innerHTML = `<div class="apk-voile"></div><div class="apk-feuille">
+    <img class="apk-ico" src="/icone-192.png" alt="" width="72" height="72">
+    <h2 id="apk-t">Installe l'application Mon Concours</h2>
+    <p class="apk-sous">Plus simple qu'un lien à retrouver chaque jour.</p>
+    <ul class="apk-liste"><li>Rappels de révision sur ton téléphone</li><li>Alerte avant chaque composition nationale</li><li>Icône directement sur ton écran d'accueil</li></ul>
+    <button type="button" class="cta apk-go" data-apk-go="1">Télécharger l'application</button>
+    <div class="apk-barre" aria-hidden="true"><i></i></div></div>`;
+  e.addEventListener('click', ev => {
+    if(!ev.target.closest('[data-apk-go]')) return;
+    try{ if(base) base.rpc('apk_ecran_clic').then(() => {}, () => {}); }catch(x){}
+    try{ pister('APK_ECRAN_CLIC'); }catch(x){}
+    fermerEcranApk(); telechargerApk();
+  });
+  document.body.appendChild(e);
+  try{ pister('APK_ECRAN_VU'); }catch(x){}
+  setTimeout(fermerEcranApk, 60000);
+}
+/* Tout est décidé côté serveur : liste des candidats, une seule fois, jamais plus de 50 par heure. */
+function planifierEcranApk(essai){
+  essai = essai || 0;
+  if(!base || !apkDispo() || apkRecemmentTelecharge()) return;
+  if(!S.util.connecte || enComposition() || S.modal || S.rappel || (typeof peutInviter === 'function' && !peutInviter())){
+    if(essai < 40) setTimeout(() => planifierEcranApk(essai + 1), 20000);
+    return;
+  }
+  base.rpc('apk_ecran_demander').then(({ data }) => { if(data && data.afficher) afficherEcranApk(); }, () => {});
+}
+setTimeout(() => planifierEcranApk(0), 25000);
 function installerAppli(){
   if(CONTACT.playStore) return window.open(CONTACT.playStore, '_blank', 'noopener');
   if(apkDispo()) return telechargerApk();
@@ -2281,7 +2315,7 @@ function brancherBase(){
    OBSERVATION — collecte des événements
    Rien de personnel : ni saisie, ni mot de passe, ni position.
    ===================================================================== */
-const VERSION_APP = 'v24-233';   /* le nombre suit app.js?v= : on voit dans le suivi qui a encore une ancienne version */
+const VERSION_APP = 'v24-234';   /* le nombre suit app.js?v= : on voit dans le suivi qui a encore une ancienne version */
 
 const O = {
   session: null, precedent: null, dernierTemps: Date.now(), entreeEcran: Date.now(),

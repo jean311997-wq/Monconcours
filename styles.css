@@ -2884,3 +2884,17 @@ body:not([data-theme="clair"]) .cg-mats .cg-m{border-bottom-color:var(--trait)}
 .mur-soir{display:flex;flex-direction:column;gap:3px;margin:0 0 14px;padding:11px 13px;border-radius:12px;border:1px solid rgba(227,168,43,.45);background:rgba(227,168,43,.10);font-size:13px;line-height:1.45}
 .mur-soir b{font-size:14px}
 .mur-soir span{color:var(--craie2)}
+
+/* Écran « télécharger l'application » (campagne) : feuille du bas, une minute, sans bouton Plus tard */
+.apk-ecran{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end}
+.apk-voile{position:absolute;inset:0;background:rgba(0,0,0,.62)}
+.apk-feuille{position:relative;width:100%;max-width:520px;margin:0 auto;background:var(--ardoise);border:1px solid var(--trait);border-bottom:0;border-radius:26px 26px 0 0;padding:22px 22px calc(26px + env(safe-area-inset-bottom,0px));animation:monte .35s cubic-bezier(.2,.8,.3,1) both}
+.apk-ico{width:72px;height:72px;border-radius:18px;display:block}
+.apk-feuille h2{font-family:var(--d);font-size:23px;line-height:1.2;margin:16px 0 6px;color:var(--craie)}
+.apk-sous{color:var(--craie2);font-size:14.5px;line-height:1.45;margin:0}
+.apk-liste{list-style:none;padding:0;margin:18px 0 22px;font-size:15px;line-height:1.55;color:var(--craie)}
+.apk-liste li:before{content:"✓";color:var(--vert-texte,#4FC28F);font-weight:700;margin-right:10px}
+.apk-go{width:100%;padding:16px;font-size:17px}
+.apk-barre{height:4px;border-radius:2px;background:var(--trait);margin-top:18px;overflow:hidden}
+.apk-barre i{display:block;height:100%;width:100%;background:var(--laterite);transform-origin:left;animation:apk-vide 60s linear forwards}
+@keyframes apk-vide{to{transform:scaleX(0)}}
