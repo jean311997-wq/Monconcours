@@ -1706,7 +1706,8 @@ function afficherEcranAbo(d){
     <ul class="apk-liste"><li>Toutes les corrections expliquées, sans limite</li><li>La correction de chaque composition nationale</li><li>Tu révises autant que tu veux, chaque jour</li></ul>
     <button type="button" class="cta apk-go" data-abo-go="annuelle">Année · 4 000 F <small>(11 F par jour)</small></button>
     <button type="button" class="abo-mois" data-abo-go="mensuelle">Mois · 1 000 F <small>(33 F par jour)</small></button>
-    <div class="apk-barre" aria-hidden="true"><i></i></div></div>`;
+    <div class="apk-barre" aria-hidden="true"><i style="animation-duration:300s"></i></div>
+    <div class="abo-reste" id="abo-reste">5:00</div></div>`;
   e.addEventListener('click', ev => {
     const b = ev.target.closest('[data-abo-go]'); if(!b) return;
     try{ if(base) base.rpc('abo_ecran_clic', { p_offre: b.dataset.aboGo }).then(() => {}, () => {}); }catch(x){}
@@ -1715,7 +1716,13 @@ function afficherEcranAbo(d){
   });
   document.body.appendChild(e);
   try{ pister('ABO_ECRAN_VU'); }catch(x){}
-  setTimeout(fermerEcranAbo, 60000);
+  const fin = Date.now() + 300000;
+  const iv = setInterval(() => {
+    const r = Math.max(0, Math.ceil((fin - Date.now()) / 1000)), el = document.getElementById('abo-reste');
+    if(!document.getElementById('abo-ecran')){ clearInterval(iv); return; }
+    if(el) el.textContent = Math.floor(r / 60) + ':' + String(r % 60).padStart(2, '0');
+    if(r <= 0){ clearInterval(iv); fermerEcranAbo(); }
+  }, 1000);
 }
 function planifierEcranAbo(essai){
   essai = essai || 0;
@@ -2351,7 +2358,7 @@ function brancherBase(){
    OBSERVATION — collecte des événements
    Rien de personnel : ni saisie, ni mot de passe, ni position.
    ===================================================================== */
-const VERSION_APP = 'v24-235';   /* le nombre suit app.js?v= : on voit dans le suivi qui a encore une ancienne version */
+const VERSION_APP = 'v24-236';   /* le nombre suit app.js?v= : on voit dans le suivi qui a encore une ancienne version */
 
 const O = {
   session: null, precedent: null, dernierTemps: Date.now(), entreeEcran: Date.now(),
