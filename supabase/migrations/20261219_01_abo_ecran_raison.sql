@@ -1,0 +1,2 @@
+-- L'écran d'abonnement indique pourquoi il ne s'affiche pas, pour que l'application réessaie quand c'est utile.
+-- (définition appliquée via la console le 19 déc. ; fenêtre des non-abonnés prolongée au 26 déc. 23h UTC)
